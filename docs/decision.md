@@ -153,3 +153,28 @@ Format:
 - Alternatives: start coding immediately (risk of building the wrong business rules).
 - Why: Business rules (interest method, default threshold, disbursement, provider) are not decided. The design makes them explicit.
 - Status: draft v1, awaiting answers to §14.
+
+## D-018: B2B databases created by a repeatable bootstrap job
+- Date: 2026-12-30
+- Context: B2B lending needs its own databases (D-014), but the Postgres volume already exists, and Postgres skips its init scripts on an existing volume.
+- Decision: A one-shot `db-bootstrap` service creates `b2b_lending` and `b2b_knowledge` and their users on every `up`. It also applies changed passwords. PUBLIC loses CONNECT on every database.
+- Alternatives: init scripts (never run on the existing volume); manual SQL (not repeatable); a second Postgres container (more memory, no gain now).
+- Why: Same result on a new laptop, an existing one and a server.
+- Status: active
+
+## D-019: Separate migration and application users, append-only by default
+- Date: 2026-12-30
+- Context: Posted ledger entries, decisions, consent and audit rows must not be edited, even by a buggy or compromised application.
+- Decision: `b2b_lending_owner` runs migrations. `b2b_lending_app` gets SELECT and INSERT on new tables; a migration grants UPDATE or DELETE only where a table needs it.
+- Alternatives: one user that owns the tables (could edit or drop the ledger).
+- Why: The database enforces the rule, not only the code.
+- Consequence: `payment-service` still connects as the database admin, which can read everything. It gets its own user when it is rebuilt.
+- Status: active
+
+## D-020: pgvector 0.8.7 and RustSearch on a private network
+- Date: 2026-12-30
+- Context: Embeddings need pgvector. RustSearch has no authentication.
+- Decision: Use `pgvector/pgvector:0.8.7-pg18-trixie` instead of `postgres:18` (same major version, same volume). RustSearch is pinned by digest, publishes no port and sits on an internal `search` network that a service must join explicitly.
+- Alternatives: pgvector 1.0.0 (three weeks old); one shared network (every container could query and change the index).
+- Why: Mature version, and network isolation stands in for the missing login.
+- Status: active

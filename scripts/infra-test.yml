@@ -1,0 +1,11 @@
+# Test-only changes: no fixed names or ports, so the test never touches the real containers.
+services:
+  postgres:
+    container_name: !reset null
+    restart: "no"
+    ports: !reset []
+  db-bootstrap:
+    container_name: !reset null
+  rusticsearch:
+    container_name: !reset null
+    restart: "no"

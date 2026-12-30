@@ -9,7 +9,8 @@
 
 services:
   postgres:
-    image: postgres:18
+    # PostgreSQL 18 with the pgvector extension. Reads the same data volume as postgres:18.
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     container_name: lending-postgres
     restart: unless-stopped
     # Cap resources so the database cannot overload the laptop
@@ -27,11 +28,56 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      # Over TCP: first-time setup runs a temporary server that answers only on the socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # One-shot job: creates the B2B databases and users, then exits. Runs again on every "up".
+  db-bootstrap:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    container_name: lending-db-bootstrap
+    restart: "no"
+    user: postgres
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["bash", "/bootstrap/bootstrap.sh"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      B2B_LENDING_OWNER_PASSWORD: ${B2B_LENDING_OWNER_PASSWORD:?set it in .env, see .env.example}
+      B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
+      B2B_KNOWLEDGE_PASSWORD: ${B2B_KNOWLEDGE_PASSWORD:?set it in .env, see .env.example}
+    volumes:
+      - ./infra/postgres:/bootstrap:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Keyword and fuzzy search. No authentication yet, so it has no published port and its own network:
+  # only services that join "search" can reach it.
+  rusticsearch:
+    image: rockhardy/rusticsearch:0.1.0@sha256:5be00ecb63f78ed7e52548ef6f8dc8553fc8d0e4c973841261b6c06369308d44
+    container_name: lending-rusticsearch
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Time to flush all indices on "docker compose stop"
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    networks: [search]
+    volumes:
+      - rusticsearch_data:/var/lib/rustsearch
 
   redis:
     image: redis:8.8
@@ -127,3 +173,9 @@ volumes:
   postgres_data:
   redis_data:
   kafka_data:
+  rusticsearch_data:
+
+networks:
+  # internal: no route to the internet
+  search:
+    internal: true
