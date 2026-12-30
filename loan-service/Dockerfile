@@ -9,8 +9,9 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -DskipTests
 
 # ---- runtime -----------------------------------------------------------
-FROM eclipse-temurin:17-jre
-RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home app
+FROM eclipse-temurin:17-jre-alpine
+# Alpine fixes that are newer than the base image
+RUN apk upgrade --no-cache && addgroup -S -g 10001 app && adduser -S -D -H -u 10001 -G app app
 WORKDIR /app
 COPY --from=build /workspace/target/loan-service-0.0.1-SNAPSHOT.jar app.jar
 

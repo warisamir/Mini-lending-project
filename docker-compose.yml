@@ -230,7 +230,7 @@ services:
     ports:
       - "127.0.0.1:8082:8082"
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200'"]
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health/readiness"]
       interval: 10s
       timeout: 5s
       retries: 10

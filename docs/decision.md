@@ -229,3 +229,27 @@ Format:
 - Decision: `scripts/regression.sh` runs the service, infrastructure and end-to-end suites at the same time, in throwaway projects. GitHub Actions repeats them and also blocks secrets and fixable high or critical vulnerabilities in the image.
 - Why: Each step must not break an earlier one.
 - Status: active
+
+## D-028: Pilot policy numbers live in configuration, with a version
+- Date: 2026-12-30
+- Context: No lender has approved the product numbers.
+- Decision: `lending.policy` in `application.yaml` holds the limits, prices and periods, marked as pilot defaults: Rs 50,000 to 10 lakh, 3 to 24 months, 18% a year, 2% fee plus 18% tax on the fee, 24 months in business, turnover of at least Rs 10 lakh, loan up to 20% of turnover, 3-day cooling-off. Every check and offer stores the policy version. An approval needs a passed check under the version in force.
+- Open: the owner and the lender must approve every number before stage 2.
+- Status: active, numbers provisional
+
+## D-029: Repayment and APR method
+- Date: 2026-12-30
+- Decision: Equal monthly instalments on a reducing balance, each amount rounded half-even to the paisa, with the rounding difference in the last instalment. APR is twelve times the monthly rate that equates the instalments with the amount received after charges.
+- Why: It reproduces RBI's Key Fact Statement illustration (20,000 at 15% over 24 months with 400 in charges: 17.07%).
+- Status: active
+
+## D-030: The database refuses an unbalanced ledger
+- Date: 2026-12-30
+- Decision: A trigger checks at commit that debits equal credits and that no transaction is empty. A unique reference stops the same event being booked twice. Entries cannot be changed or deleted; mistakes are reversed.
+- Status: active. Disbursement and repayments are booked from step 6.
+
+## D-031: Spring Boot 4.1.4 and an Alpine base image
+- Date: 2026-12-30
+- Context: The first CI image scan found critical flaws in Tomcat 11.0.24 (Spring Boot 4.1.1) and outdated packages in the Ubuntu base image.
+- Decision: Update both services to Spring Boot 4.1.4. loan-service moves to `eclipse-temurin:17-jre-alpine`.
+- Status: active

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -48,7 +49,7 @@ class DecisionSafetyTest extends IntegrationTest {
     @BeforeEach
     void proposedApproval() {
         id = applications.create(applicant, new ApplicationDetails("Patel Foods", BusinessType.LLP,
-                new BigDecimal("250000"), 6, "Stock")).getId();
+                new BigDecimal("250000"), 6, "Stock", LocalDate.of(2015, 1, 1), new BigDecimal("5000000"))).getId();
         applications.recordConsent(applicant, id, ConsentPurpose.APPLICATION_PROCESSING, ConsentAction.GRANTED, "1");
         applications.recordConsent(applicant, id, ConsentPurpose.CREDIT_BUREAU_CHECK, ConsentAction.GRANTED, "1");
         applications.submit(applicant, id);
@@ -93,9 +94,15 @@ class DecisionSafetyTest extends IntegrationTest {
             "DELETE FROM decision_review",
             "UPDATE loan_application SET applicant_id = 'x'",
             "DELETE FROM loan_application",
+            "UPDATE eligibility_check SET eligible = true",
+            "UPDATE loan_offer SET apr = 1",
+            "UPDATE ledger_entry SET debit = 1",
+            "DELETE FROM ledger_entry",
+            "DELETE FROM ledger_transaction",
+            "ALTER TABLE ledger_entry DISABLE TRIGGER ALL",
             "SELECT * FROM flyway_schema_history" })
     void theDatabaseRefusesToRewriteHistory(String statement) {
-        assertThatThrownBy(() -> jdbc.execute(statement)).rootCause().hasMessageContaining("permission denied");
+        assertThatThrownBy(() -> jdbc.execute(statement)).rootCause().message().containsAnyOf("permission denied", "must be owner");
     }
 
     private int count(String table, String condition) {

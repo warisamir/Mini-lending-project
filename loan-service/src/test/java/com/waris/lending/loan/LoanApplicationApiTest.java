@@ -13,7 +13,8 @@ class LoanApplicationApiTest extends IntegrationTest {
     private static final String PATH = "/api/v1/applications";
     private static final String DETAILS = """
             {"businessName": "Sharma Textiles", "businessType": "PRIVATE_LIMITED", "requestedAmount": "500000.50",
-             "tenorMonths": 12, "purpose": "Buy raw cotton"}""";
+             "tenorMonths": 12, "purpose": "Buy raw cotton", "operatingSince": "2018-04-01",
+             "annualTurnover": "6000000"}""";
 
     private String applicant;
     private String analyst;
@@ -39,7 +40,7 @@ class LoanApplicationApiTest extends IntegrationTest {
         assertThat(result.<String>read("$.requestedAmount")).isEqualTo("500000.50");
         assertThat(get(analyst, path + "/audit-events").<List<String>>read("$[*].action")).containsExactly(
                 "APPLICATION_CREATED", "CONSENT_GRANTED", "CONSENT_GRANTED", "APPLICATION_SUBMITTED",
-                "REVIEW_STARTED", "DECISION_PROPOSED", "DECISION_CONFIRMED");
+                "REVIEW_STARTED", "ELIGIBILITY_CHECKED", "DECISION_PROPOSED", "DECISION_CONFIRMED");
     }
 
     @Test
@@ -153,10 +154,11 @@ class LoanApplicationApiTest extends IntegrationTest {
     void invalidRequestsNameTheFieldsAndHideInternals() {
         Response invalid = post(applicant, PATH, """
                 {"businessName": " ", "businessType": "LLP", "requestedAmount": "10.123", "tenorMonths": 0,
-                 "purpose": "Stock"}""");
+                 "purpose": "Stock", "operatingSince": "2999-01-01", "annualTurnover": "-1"}""");
         assertThat(invalid.status()).isEqualTo(400);
         assertThat(invalid.<List<String>>read("$.fields[*].field"))
-                .containsExactlyInAnyOrder("businessName", "requestedAmount", "tenorMonths");
+                .containsExactlyInAnyOrder("businessName", "requestedAmount", "tenorMonths",
+                        "operatingSince", "annualTurnover");
         Response malformed = post(applicant, PATH, "{\"businessType\": \"UNKNOWN\"}");
         assertThat(malformed.status()).isEqualTo(400);
         assertThat(malformed.body()).doesNotContain("com.waris", "Exception");
@@ -176,18 +178,76 @@ class LoanApplicationApiTest extends IntegrationTest {
         assertThat(get(analyst, "/actuator/info").status()).isEqualTo(403);
     }
 
+    @Test
+    void anApprovedApplicationGetsKeyFactsAndBecomesALoanOnce() {
+        String path = submitted();
+        assertThat(get(applicant, path + "/offer").status()).isEqualTo(409);
+        post(analyst, path + "/start-review", null);
+        review(approver, path, propose(analyst, path, "APPROVE"), "CONFIRM");
+
+        Response facts = get(applicant, path + "/offer");
+        assertThat(facts.<String>read("$.loanAmount")).isEqualTo("500000.50");
+        assertThat(facts.<String>read("$.processingFee")).isEqualTo("10000.01");
+        assertThat(facts.<String>read("$.taxOnFee")).isEqualTo("1800.00");
+        assertThat(facts.<String>read("$.netDisbursed")).isEqualTo("488200.49");
+        assertThat(facts.<String>read("$.annualInterestRate")).isEqualTo("18.00");
+        assertThat(facts.<String>read("$.annualPercentageRate")).isEqualTo("22.63");
+        assertThat(facts.<List<Object>>read("$.schedule")).hasSize(12);
+
+        int offer = facts.read("$.offerId");
+        String stranger = IDENTITY.token("stranger-" + UUID.randomUUID(), "APPLICANT");
+        assertThat(get(stranger, path + "/offer").status()).isEqualTo(404);
+        assertThat(accept(stranger, path, offer, true).status()).isEqualTo(404);
+        assertThat(accept(analyst, path, offer, true).status()).isEqualTo(403);
+        assertThat(accept(applicant, path, offer, false).status()).isEqualTo(400);
+        assertThat(accept(applicant, path, offer + 1, true).status()).isEqualTo(409);
+        Response loan = accept(applicant, path, offer, true);
+        assertThat(loan.status()).isEqualTo(201);
+        assertThat(loan.<String>read("$.status")).isEqualTo("AWAITING_DISBURSEMENT");
+        assertThat(accept(applicant, path, offer, true).status()).isEqualTo(409);
+    }
+
+    @Test
+    void anIneligibleApplicationCanBeRejectedButNotApproved() {
+        String path = submitted(DETAILS.replace("6000000", "1500000"));
+        post(analyst, path + "/start-review", null);
+        assertThat(get(analyst, path + "/eligibility-checks/latest").<List<String>>read("$.failedRules"))
+                .containsExactly("AMOUNT_TOO_HIGH_FOR_TURNOVER");
+        Response refused = post(analyst, path + "/proposals", "{\"outcome\": \"APPROVE\", \"reason\": \"Trust me\"}");
+        assertThat(refused.status()).isEqualTo(422);
+        assertThat(refused.<String>read("$.type")).endsWith("/not-eligible");
+        assertThat(review(approver, path, propose(analyst, path, "REJECT"), "CONFIRM").status()).isEqualTo(204);
+        assertThat(get(applicant, path + "/offer").status()).isEqualTo(409);
+    }
+
+    private Response accept(String token, String path, int offer, boolean read) {
+        return post(token, path + "/offer/accept", """
+                {"offerId": %d, "keyFactsRead": %s}""".formatted(offer, read));
+    }
+
     private String draft(String token) {
-        Response created = post(token, PATH, DETAILS);
+        return draft(token, DETAILS);
+    }
+
+    private String draft(String token, String details) {
+        Response created = post(token, PATH, details);
         assertThat(created.status()).as(created.body()).isEqualTo(201);
         return PATH + "/" + created.<String>read("$.id");
     }
 
     private String submitted() {
-        return submittedBy(applicant);
+        return submitted(DETAILS);
+    }
+
+    private String submitted(String details) {
+        return submit(applicant, draft(applicant, details));
     }
 
     private String submittedBy(String token) {
-        String path = draft(token);
+        return submit(token, draft(token));
+    }
+
+    private String submit(String token, String path) {
         consentToAll(token, path);
         assertThat(post(token, path + "/submit", null).status()).isEqualTo(204);
         return path;

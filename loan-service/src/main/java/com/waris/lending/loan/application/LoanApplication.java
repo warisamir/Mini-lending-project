@@ -2,6 +2,7 @@ package com.waris.lending.loan.application;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.waris.lending.loan.shared.DomainException;
@@ -31,6 +32,9 @@ public class LoanApplication {
     private BigDecimal requestedAmount;
     private int tenorMonths;
     private String purpose;
+    private LocalDate operatingSince;
+    @Column(precision = 19, scale = 4)
+    private BigDecimal annualTurnover;
     @Enumerated(EnumType.STRING)
     private ApplicationStatus status;
     @Version
@@ -72,6 +76,8 @@ public class LoanApplication {
         requestedAmount = details.requestedAmount();
         tenorMonths = details.tenorMonths();
         purpose = details.purpose().strip();
+        operatingSince = details.operatingSince();
+        annualTurnover = details.annualTurnover();
         updatedAt = now;
     }
 

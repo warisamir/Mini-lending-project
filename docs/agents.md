@@ -1,6 +1,6 @@
 # B2B Lending (India): Agent Definitions
 
-Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-4 are done; no agent is built yet. Extends [system-design.md](system-design.md).
+Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-5 are done; no agent is built yet. Extends [system-design.md](system-design.md).
 
 ## 1. Scope
 
@@ -175,7 +175,7 @@ Each step is finished only when its check passes.
 | 2 | RustSearch image, run locally, then push | Done 2026-12-30: data survives stop, kill and re-create |
 | 3 | Compose: new databases, pgvector, RustSearch | Done 2026-12-30: healthy, and access rules tested by `scripts/infra-test.sh` |
 | 4 | `loan-service`: application, state machine, consent, audit | Done 2026-12-30: every illegal move rejected, two-person rule and append-only history enforced by the database |
-| 5 | Rules, pricing, APR, KFS, schedule, ledger | Ledger always balances; hand-checked APR cases |
+| 5 | Rules, pricing, APR, KFS, schedule, ledger | Done 2026-12-30: balance enforced by the database; APR matches RBI's illustration |
 | 6 | `payment-service` rebuild from existing design | Same key never pays twice under concurrency |
 | 7 | Agent registry, run records, release gate, A11 | A deliberately broken agent version is blocked |
 | 8 | Policy index and A6 | Recall and citation accuracy on a fixed question set |

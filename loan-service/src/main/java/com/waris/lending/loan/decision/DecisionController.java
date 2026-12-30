@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import com.waris.lending.loan.audit.AuditAction;
 import com.waris.lending.loan.audit.AuditEvent;
+import com.waris.lending.loan.policy.EligibilityCheck;
+import com.waris.lending.loan.policy.EligibilityRule;
 import com.waris.lending.loan.shared.Actor;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -57,10 +59,31 @@ class DecisionController {
 
     }
 
+    record EligibilityView(boolean eligible, List<EligibilityRule> failedRules, String policyVersion,
+            Instant checkedAt) {
+
+        static EligibilityView of(EligibilityCheck check) {
+            return new EligibilityView(check.isEligible(), check.getFailedRules(), check.getPolicyVersion(),
+                    check.getCheckedAt());
+        }
+
+    }
+
     @PostMapping("/start-review")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void startReview(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
         service.startReview(Actor.from(token), id);
+    }
+
+    @PostMapping("/eligibility-checks")
+    @ResponseStatus(HttpStatus.CREATED)
+    EligibilityView checkEligibility(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return EligibilityView.of(service.checkEligibility(Actor.from(token), id));
+    }
+
+    @GetMapping("/eligibility-checks/latest")
+    EligibilityView latestEligibility(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return EligibilityView.of(service.latestEligibility(Actor.from(token), id));
     }
 
     @PostMapping("/proposals")

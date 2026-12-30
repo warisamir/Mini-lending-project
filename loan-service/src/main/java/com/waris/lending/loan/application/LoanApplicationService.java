@@ -100,6 +100,14 @@ public class LoanApplicationService {
         return consents.history(get(actor, id).getId());
     }
 
+    /** Accepting an offer needs the applicant's own approved application and current consent. */
+    @Transactional
+    public LoanApplication getOwnForAcceptance(Actor actor, UUID id) {
+        LoanApplication application = own(actor, applications.findByIdAndRaiseVersion(id));
+        consents.requireActive(id);
+        return application;
+    }
+
     /** For staff actions. Nobody may work on their own application. */
     @Transactional(readOnly = true)
     public LoanApplication getForStaff(Actor actor, Role role, UUID id) {

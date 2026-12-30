@@ -11,6 +11,10 @@ import com.waris.lending.loan.audit.AuditAction;
 import com.waris.lending.loan.audit.AuditEvent;
 import com.waris.lending.loan.audit.AuditLog;
 import com.waris.lending.loan.consent.ConsentLedger;
+import com.waris.lending.loan.offer.OfferService;
+import com.waris.lending.loan.policy.EligibilityCheck;
+import com.waris.lending.loan.policy.EligibilityRule;
+import com.waris.lending.loan.policy.EligibilityService;
 import com.waris.lending.loan.shared.Actor;
 import com.waris.lending.loan.shared.DomainException;
 import com.waris.lending.loan.shared.Role;
@@ -27,6 +31,8 @@ class DecisionService {
     private final DecisionProposalRepository proposals;
     private final DecisionReviewRepository reviews;
     private final ConsentLedger consents;
+    private final EligibilityService eligibility;
+    private final OfferService offers;
     private final AuditLog audit;
     private final Clock clock;
 
@@ -35,12 +41,30 @@ class DecisionService {
         LoanApplication application = applications.getForStaff(actor, Role.ANALYST, id);
         consents.requireActive(id);
         applications.move(actor, application, ApplicationStatus.IN_REVIEW, AuditAction.REVIEW_STARTED);
+        runEligibilityCheck(actor, application);
+    }
+
+    /** Runs automatically when a review starts. Needed again only if the policy changes during the review. */
+    @Transactional
+    EligibilityCheck checkEligibility(Actor actor, UUID id) {
+        LoanApplication application = applications.getForStaff(actor, Role.ANALYST, id);
+        if (application.getStatus() != ApplicationStatus.IN_REVIEW) {
+            throw DomainException.conflict("Eligibility is checked during review only");
+        }
+        return runEligibilityCheck(actor, application);
+    }
+
+    @Transactional(readOnly = true)
+    EligibilityCheck latestEligibility(Actor actor, UUID id) {
+        requireStaffView(actor, id);
+        return eligibility.latest(id)
+                .orElseThrow(() -> DomainException.conflict("Eligibility has not been checked yet"));
     }
 
     @Transactional
     DecisionProposal propose(Actor actor, UUID id, DecisionOutcome outcome, String reason) {
         LoanApplication application = applications.getForStaff(actor, Role.ANALYST, id);
-        requireConsentToApprove(id, outcome);
+        requireReadyToApprove(id, outcome);
         applications.move(actor, application, ApplicationStatus.DECISION_PROPOSED, AuditAction.DECISION_PROPOSED);
         return proposals.save(new DecisionProposal(id, outcome, reason.strip(), actor.id(), clock.instant()));
     }
@@ -58,8 +82,11 @@ class DecisionService {
         if (verdict == ReviewVerdict.RETURN) {
             applications.move(actor, application, ApplicationStatus.IN_REVIEW, AuditAction.DECISION_RETURNED);
         } else {
-            requireConsentToApprove(id, proposal.getOutcome());
+            requireReadyToApprove(id, proposal.getOutcome());
             applications.move(actor, application, finalStatus(proposal.getOutcome()), AuditAction.DECISION_CONFIRMED);
+            if (proposal.getOutcome() == DecisionOutcome.APPROVE) {
+                offers.createFor(application);
+            }
         }
         reviews.save(new DecisionReview(proposal, verdict, reason.strip(), actor.id(), clock.instant()));
     }
@@ -81,10 +108,20 @@ class DecisionService {
         applications.getForStaff(actor, actor.roles().contains(Role.APPROVER) ? Role.APPROVER : Role.ANALYST, id);
     }
 
-    /** A rejection may go ahead after consent is withdrawn. An approval may not. */
-    private void requireConsentToApprove(UUID id, DecisionOutcome outcome) {
+    private EligibilityCheck runEligibilityCheck(Actor actor, LoanApplication application) {
+        EligibilityCheck check = eligibility.check(application.getId(),
+                new EligibilityRule.Request(application.getRequestedAmount(), application.getTenorMonths(),
+                        application.getOperatingSince(), application.getAnnualTurnover()));
+        audit.record(application.getId(), actor, AuditAction.ELIGIBILITY_CHECKED, application.getStatus(),
+                application.getStatus());
+        return check;
+    }
+
+    /** An approval needs current consent and a passed check. A rejection needs neither. */
+    private void requireReadyToApprove(UUID id, DecisionOutcome outcome) {
         if (outcome == DecisionOutcome.APPROVE) {
             consents.requireActive(id);
+            eligibility.requireEligible(id);
         }
     }
 

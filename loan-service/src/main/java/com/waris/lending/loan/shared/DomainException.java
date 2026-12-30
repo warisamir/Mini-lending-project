@@ -30,6 +30,10 @@ public class DomainException extends RuntimeException {
         return new DomainException(HttpStatus.UNPROCESSABLE_CONTENT, "consent-required", message);
     }
 
+    public static DomainException notEligible(String message) {
+        return new DomainException(HttpStatus.UNPROCESSABLE_CONTENT, "not-eligible", message);
+    }
+
     public HttpStatus status() {
         return status;
     }

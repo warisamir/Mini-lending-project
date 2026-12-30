@@ -59,7 +59,7 @@ call 401 "not-a-token" GET ""
 call 401 "$(token asha e2e-other)" GET ""
 echo "ok: missing and wrong-audience tokens are refused"
 
-call 201 "$applicant" POST "" '{"businessName":"Sharma Textiles","businessType":"PRIVATE_LIMITED","requestedAmount":"500000.00","tenorMonths":12,"purpose":"Raw cotton"}'
+call 201 "$applicant" POST "" '{"businessName":"Sharma Textiles","businessType":"PRIVATE_LIMITED","requestedAmount":"500000.00","tenorMonths":12,"purpose":"Raw cotton","operatingSince":"2018-04-01","annualTurnover":"6000000"}'
 id="$(sed -n 's/^{"id":"\([^"]*\)".*/\1/p' <<<"$body")"
 [[ -n "$id" ]] || fail "no application id in $body"
 for purpose in APPLICATION_PROCESSING CREDIT_BUREAU_CHECK; do
@@ -73,6 +73,11 @@ verdict="{\"proposalId\":$proposal,\"verdict\":\"CONFIRM\",\"reason\":\"Checked\
 call 403 "$analyst" POST "/$id/reviews" "$verdict"
 call 204 "$approver" POST "/$id/reviews" "$verdict"
 echo "ok: application approved by a second person"
+call 200 "$applicant" GET "/$id/offer"
+[[ "$body" == *'"annualPercentageRate":"22.63"'* ]] || fail "key facts: $body"
+offer="$(sed -n 's/^{"offerId":\([0-9]*\).*/\1/p' <<<"$body")"
+call 201 "$applicant" POST "/$id/offer/accept" "{\"offerId\":$offer,\"keyFactsRead\":true}"
+echo "ok: borrower sees the key facts and accepts"
 
 compose restart loan-service >/dev/null 2>&1
 compose up -d --wait loan-service >/dev/null 2>&1 || fail "loan-service did not come back"

@@ -46,3 +46,24 @@ management:
     health:
       probes:
         enabled: true
+
+# PILOT DEFAULTS, not approved by a lender. Change the version whenever a number changes: it is stored with every
+# eligibility check and offer.
+lending:
+  policy:
+    version: pilot-draft-1
+    min-amount: 50000
+    max-amount: 1000000
+    min-tenor-months: 3
+    max-tenor-months: 24
+    min-months-in-business: 24
+    min-annual-turnover: 1000000
+    # A working-capital loan may not exceed this share of a year's turnover.
+    max-percent-of-turnover: 20
+    annual-rate: 18.00
+    processing-fee-percent: 2.00
+    fee-tax-percent: 18.00
+    cooling-off-days: 3
+    offer-valid-days: 7
+    # Must name a real officer before any real borrower sees an offer.
+    grievance-contact: Not appointed yet
