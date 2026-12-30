@@ -1,0 +1,41 @@
+package com.waris.lending.loan.shared;
+
+import org.springframework.http.HttpStatus;
+
+/** A request that breaks a business rule. The message is shown to the caller, so it must not contain private data. */
+public class DomainException extends RuntimeException {
+
+    private final HttpStatus status;
+    private final String slug;
+
+    private DomainException(HttpStatus status, String slug, String message) {
+        super(message);
+        this.status = status;
+        this.slug = slug;
+    }
+
+    public static DomainException notFound() {
+        return new DomainException(HttpStatus.NOT_FOUND, "not-found", "Loan application not found");
+    }
+
+    public static DomainException forbidden(String message) {
+        return new DomainException(HttpStatus.FORBIDDEN, "forbidden", message);
+    }
+
+    public static DomainException conflict(String message) {
+        return new DomainException(HttpStatus.CONFLICT, "conflict", message);
+    }
+
+    public static DomainException consentRequired(String message) {
+        return new DomainException(HttpStatus.UNPROCESSABLE_CONTENT, "consent-required", message);
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public String slug() {
+        return slug;
+    }
+
+}

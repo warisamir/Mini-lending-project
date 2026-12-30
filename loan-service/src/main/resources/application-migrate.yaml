@@ -1,0 +1,15 @@
+# Runs the migrations as the owner, checks the result, then exits: java -jar app.jar --spring.profiles.active=migrate
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    url: ${spring.datasource.url}
+    user: b2b_lending_owner
+    password: ${B2B_LENDING_OWNER_PASSWORD}
+  # The job serves no requests, so it needs no login server.
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://unused.invalid

@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: loan-service
+
+  # The app user can read and add rows. It can change only what a migration grants.
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/b2b_lending
+    username: b2b_lending_app
+    password: ${B2B_LENDING_APP_PASSWORD}
+    hikari:
+      pool-name: loan-pool
+      maximum-pool-size: 10
+      connection-timeout: 3000
+      data-source-properties:
+        options: "-c statement_timeout=5000"
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  # Off here, so the running service never holds the owner password. See application-migrate.yaml.
+  flyway:
+    enabled: false
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+          audiences: loan-service
+
+server:
+  port: 8082
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

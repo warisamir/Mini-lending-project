@@ -178,3 +178,39 @@ Format:
 - Alternatives: pgvector 1.0.0 (three weeks old); one shared network (every container could query and change the index).
 - Why: Mature version, and network isolation stands in for the missing login.
 - Status: active
+
+## D-021: loan-service trusts only signed access tokens
+- Date: 2026-12-30
+- Context: Two-person approval means nothing if a caller can choose who they are. The gateway does not exist yet.
+- Decision: loan-service checks the token's signature, issuer, expiry and audience (`loan-service`) itself. Roles are `APPLICANT`, `ANALYST` and `APPROVER`, read from `realm_access.roles`. It does not start without `OIDC_ISSUER_URI`.
+- Alternatives: trust headers from the gateway (anyone inside the network could impersonate staff).
+- Why: Identity holds even if another container is compromised.
+- Consequence: a login server is needed before the service can be used. Keycloak is planned next.
+- Status: active
+
+## D-022: Two-person decisions enforced twice
+- Date: 2026-12-30
+- Context: No one may approve their own proposal or work on their own application.
+- Decision: The service checks both rules. The database also refuses a review where proposer and reviewer are the same: a foreign key copies the real proposer into the review row, and a CHECK compares the two.
+- Alternatives: code only (one bug removes the control); a trigger (harder to see and test).
+- Why: The most important control should not depend on one layer.
+- Status: active. The "own application" rule is enforced in the service only.
+
+## D-023: Consent changes conflict with decisions in progress
+- Date: 2026-12-30
+- Context: An applicant can withdraw consent at the moment an approval is being saved.
+- Decision: Recording consent raises the application's version, so the approval fails with 409 and must be looked at again. A rejection may go ahead without consent; an approval may not.
+- Alternatives: lock the row for every read (slower, easy to forget).
+- Status: active
+
+## D-024: Migrations run as a separate job
+- Date: 2026-12-30
+- Context: D-019 separates the owner and app users. A service that migrates at startup would hold both passwords.
+- Decision: The same jar runs with the `migrate` profile as a one-shot job. The running service has only the app password.
+- Status: active
+
+## D-025: PAN and GSTIN not collected yet
+- Date: 2026-12-30
+- Context: Both identify the borrower, and a GSTIN contains the PAN.
+- Decision: Leave them out until field-level encryption exists.
+- Status: active
