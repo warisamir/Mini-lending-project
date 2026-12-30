@@ -53,7 +53,8 @@ public abstract class IntegrationTest {
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../infra/postgres")), "/bootstrap")
                 .withEnv("B2B_LENDING_OWNER_PASSWORD", OWNER_PASSWORD)
                 .withEnv("B2B_LENDING_APP_PASSWORD", APP_PASSWORD)
-                .withEnv("B2B_KNOWLEDGE_PASSWORD", UUID.randomUUID().toString());
+                .withEnv("B2B_KNOWLEDGE_PASSWORD", UUID.randomUUID().toString())
+                .withEnv("KEYCLOAK_DB_PASSWORD", UUID.randomUUID().toString());
         container.start();
         try {
             ExecResult result = container.execInContainer("sh", "-c",

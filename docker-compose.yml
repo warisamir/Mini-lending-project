@@ -34,6 +34,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+      start_interval: 1s
 
   # One-shot job: creates the B2B databases and users, then exits. Runs again on every "up".
   db-bootstrap:
@@ -53,6 +54,7 @@ services:
       B2B_LENDING_OWNER_PASSWORD: ${B2B_LENDING_OWNER_PASSWORD:?set it in .env, see .env.example}
       B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
       B2B_KNOWLEDGE_PASSWORD: ${B2B_KNOWLEDGE_PASSWORD:?set it in .env, see .env.example}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set it in .env, see .env.example}
     volumes:
       - ./infra/postgres:/bootstrap:ro
     depends_on:
@@ -146,6 +148,98 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
     depends_on:
       kafka:
+        condition: service_healthy
+
+  # Login server. The realm file is imported once, on first start; later changes are made in the admin console.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.0@sha256:27b3230fbabb8c9ff3c66c864cf09dcd8a41aca82e5100679d109ef0eeb05741
+    container_name: lending-keycloak
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set it in .env, see .env.example}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set it in .env, see .env.example}
+      # Local use only: plain HTTP on this laptop. Set an https address and a TLS proxy before any real user signs in.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+      start_interval: 2s
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+
+  # One-shot job: applies the loan tables as the owner, then exits.
+  loan-migrate:
+    build: ./loan-service
+    image: lending-loan-service:local
+    container_name: lending-loan-migrate
+    restart: "no"
+    command: ["--spring.profiles.active=migrate"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
+      B2B_LENDING_OWNER_PASSWORD: ${B2B_LENDING_OWNER_PASSWORD:?set it in .env, see .env.example}
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+
+  loan-service:
+    image: lending-loan-service:local
+    container_name: lending-loan-service
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
+      # Tokens name the public address. Signing keys are fetched over the Docker network.
+      OIDC_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/lending
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/lending/protocol/openid-connect/certs
+    ports:
+      - "127.0.0.1:8082:8082"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8082 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+      start_interval: 2s
+    depends_on:
+      loan-migrate:
+        condition: service_completed_successfully
+      keycloak:
         condition: service_healthy
 
   payment-service:

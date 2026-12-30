@@ -1,43 +1,9 @@
 #!/usr/bin/env bash
 # Starts the databases and search in a throwaway Compose project and checks access rules and isolation.
-# Uses generated passwords. Never reads .env and never touches the real containers or volumes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-project="lending-test-$$"
-env_file="$(mktemp)"
-
-compose() {
-    docker compose -p "$project" --env-file "$env_file" -f docker-compose.yml -f scripts/infra-test.yml "$@"
-}
-
-cleanup() {
-    compose down -v --remove-orphans >/dev/null 2>&1 || true
-    rm -f "$env_file"
-}
-trap cleanup EXIT
-
-fail() {
-    echo "FAIL: $1" >&2
-    compose logs --tail 20 >&2 || true
-    exit 1
-}
-
-secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
-
-write_env() {
-    owner_pw="$(secret)" app_pw="$(secret)" knowledge_pw="$(secret)"
-    cat >"$env_file" <<VARS
-POSTGRES_DB=lending
-POSTGRES_USER=lending_user
-POSTGRES_PASSWORD=$admin_pw
-B2B_LENDING_OWNER_PASSWORD=$owner_pw
-B2B_LENDING_APP_PASSWORD=$app_pw
-B2B_KNOWLEDGE_PASSWORD=$knowledge_pw
-REDIS_MAXMEMORY=64mb
-KAFKA_HEAP_OPTS=-Xmx256m
-VARS
-}
+source scripts/test-lib.sh
 
 # sql <user> <password> <database> <statement>: over TCP, so the password is really checked
 sql() {
@@ -63,7 +29,6 @@ denied() {
 
 bootstrap() { compose run --rm -T db-bootstrap >/dev/null || fail "bootstrap failed: $1"; }
 
-admin_pw="$(secret)"
 write_env
 compose up -d --wait postgres rusticsearch >/dev/null 2>&1 || fail "services are not healthy"
 echo "ok: PostgreSQL and rusticsearch are healthy"
@@ -82,6 +47,7 @@ no_connect='User does not have CONNECT privilege'
 denied "lending app cannot open the knowledge database" "$no_connect" b2b_lending_app "$app_pw" b2b_knowledge "SELECT 1"
 denied "lending app cannot open the payments database" "$no_connect" b2b_lending_app "$app_pw" lending "SELECT 1"
 denied "knowledge user cannot open the lending database" "$no_connect" b2b_knowledge "$knowledge_pw" b2b_lending "SELECT 1"
+denied "keycloak user cannot open the lending database" "$no_connect" keycloak "$keycloak_db_pw" b2b_lending "SELECT 1"
 denied "a wrong password is refused" "password authentication failed" b2b_lending_app wrong b2b_lending "SELECT 1"
 
 nearest="$(sql b2b_knowledge "$knowledge_pw" b2b_knowledge "
@@ -102,7 +68,7 @@ denied "the old password stops working after rotation" "password authentication 
 echo "ok: bootstrap can run again and keeps the data"
 
 logs="$(compose logs --no-color postgres)"
-for pw in "$admin_pw" "$owner_pw" "$app_pw" "$knowledge_pw" "$old_app_pw"; do
+for pw in "$admin_pw" "$owner_pw" "$app_pw" "$knowledge_pw" "$keycloak_db_pw" "$old_app_pw"; do
     [[ "$logs" != *"$pw"* ]] || fail "a password is in the PostgreSQL log"
 done
 echo "ok: no passwords in the PostgreSQL log"

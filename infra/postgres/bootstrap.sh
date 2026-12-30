@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Creates the B2B databases and users. Safe to run on every start: it also applies changed passwords.
+# Creates the service databases and users. Safe to run on every start: it also applies changed passwords.
 # A job, not an initdb script, because initdb scripts are skipped when the data volume already exists.
 set -euo pipefail
 
-for name in B2B_LENDING_OWNER_PASSWORD B2B_LENDING_APP_PASSWORD B2B_KNOWLEDGE_PASSWORD; do
+for name in B2B_LENDING_OWNER_PASSWORD B2B_LENDING_APP_PASSWORD B2B_KNOWLEDGE_PASSWORD KEYCLOAK_DB_PASSWORD; do
     value="${!name:-}"
     if ((${#value} < 16)); then
         echo "bootstrap: $name must have at least 16 characters" >&2

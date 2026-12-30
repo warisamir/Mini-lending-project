@@ -214,3 +214,18 @@ Format:
 - Context: Both identify the borrower, and a GSTIN contains the PAN.
 - Decision: Leave them out until field-level encryption exists.
 - Status: active
+
+## D-026: Keycloak as the login server
+- Date: 2026-12-30
+- Context: loan-service needs signed tokens (D-021).
+- Decision: Keycloak 26.8.0, pinned by digest, with its own database and user. The `lending` realm is imported on first start: three roles, account lockout, 12-character passwords, 5-minute tokens, and one public web client limited to browser sign-in with PKCE.
+- Alternatives: our own login code (high risk); a hosted service (personal data leaves our control).
+- Why: Proven, free and self-hosted.
+- Open before stage 1: HTTPS, a second factor for staff, and approval for staff accounts.
+- Status: active
+
+## D-027: Regression suite before every push
+- Date: 2026-12-30
+- Decision: `scripts/regression.sh` runs the service, infrastructure and end-to-end suites at the same time, in throwaway projects. GitHub Actions repeats them and also blocks secrets and fixable high or critical vulnerabilities in the image.
+- Why: Each step must not break an earlier one.
+- Status: active
