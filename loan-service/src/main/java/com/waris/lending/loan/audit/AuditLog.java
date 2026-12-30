@@ -4,8 +4,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
-import com.waris.lending.loan.shared.Actor;
-import com.waris.lending.loan.shared.CorrelationIdFilter;
+import com.waris.lending.platform.web.Actor;
+import com.waris.lending.platform.web.CorrelationIdFilter;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;

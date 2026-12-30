@@ -53,6 +53,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       B2B_LENDING_OWNER_PASSWORD: ${B2B_LENDING_OWNER_PASSWORD:?set it in .env, see .env.example}
       B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
+      B2B_PAYMENT_OWNER_PASSWORD: ${B2B_PAYMENT_OWNER_PASSWORD:?set it in .env, see .env.example}
+      B2B_PAYMENT_APP_PASSWORD: ${B2B_PAYMENT_APP_PASSWORD:?set it in .env, see .env.example}
       B2B_KNOWLEDGE_PASSWORD: ${B2B_KNOWLEDGE_PASSWORD:?set it in .env, see .env.example}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set it in .env, see .env.example}
     volumes:
@@ -105,7 +107,7 @@ services:
       start_period: 10s
 
   kafka:
-    image: apache/kafka:4.3.1
+    image: apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
     container_name: lending-kafka
     restart: unless-stopped
     ports:
@@ -136,6 +138,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 40s
+      start_interval: 2s
 
   kafka-ui:
     image: kafbat/kafka-ui:latest
@@ -190,7 +193,9 @@ services:
 
   # One-shot job: applies the loan tables as the owner, then exits.
   loan-migrate:
-    build: ./loan-service
+    build:
+      context: .
+      args: { SERVICE: loan-service }
     image: lending-loan-service:local
     container_name: lending-loan-migrate
     restart: "no"
@@ -227,6 +232,7 @@ services:
       # Tokens name the public address. Signing keys are fetched over the Docker network.
       OIDC_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/lending
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/lending/protocol/openid-connect/certs
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     ports:
       - "127.0.0.1:8082:8082"
     healthcheck:
@@ -241,11 +247,40 @@ services:
         condition: service_completed_successfully
       keycloak:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # One-shot job: applies the payment tables as the owner, then exits.
+  payment-migrate:
+    build:
+      context: .
+      args: { SERVICE: payment-service }
+    image: lending-payment-service:local
+    container_name: lending-payment-migrate
+    restart: "no"
+    command: ["--spring.profiles.active=migrate"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      B2B_PAYMENT_APP_PASSWORD: ${B2B_PAYMENT_APP_PASSWORD:?set it in .env, see .env.example}
+      PAYMENT_GATEWAY_MODE: ${PAYMENT_GATEWAY_MODE:-simulated}
+      B2B_PAYMENT_OWNER_PASSWORD: ${B2B_PAYMENT_OWNER_PASSWORD:?set it in .env, see .env.example}
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
 
   payment-service:
-    build: ./payment-service
+    image: lending-payment-service:local
     container_name: lending-payment-service
-    restart: on-failure:5
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     deploy:
       resources:
         limits:
@@ -253,14 +288,28 @@ services:
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      B2B_PAYMENT_APP_PASSWORD: ${B2B_PAYMENT_APP_PASSWORD:?set it in .env, see .env.example}
+      # Tokens name the public address. Signing keys are fetched over the Docker network.
+      OIDC_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/lending
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/lending/protocol/openid-connect/certs
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # simulated: approves everything and moves no money
       PAYMENT_GATEWAY_MODE: ${PAYMENT_GATEWAY_MODE:-simulated}
     ports:
       - "127.0.0.1:8081:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+      start_interval: 2s
     depends_on:
-      postgres:
+      payment-migrate:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
 volumes:

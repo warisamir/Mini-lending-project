@@ -45,7 +45,11 @@ denied "app cannot create tables" "permission denied for schema" "${app[@]}" "CR
 
 no_connect='User does not have CONNECT privilege'
 denied "lending app cannot open the knowledge database" "$no_connect" b2b_lending_app "$app_pw" b2b_knowledge "SELECT 1"
-denied "lending app cannot open the payments database" "$no_connect" b2b_lending_app "$app_pw" lending "SELECT 1"
+denied "lending app cannot open the payments database" "$no_connect" b2b_lending_app "$app_pw" b2b_payment "SELECT 1"
+denied "payment app cannot open the lending database" "$no_connect" b2b_payment_app "$payment_app_pw" b2b_lending "SELECT 1"
+denied "payment app cannot create tables" "permission denied for schema" \
+    b2b_payment_app "$payment_app_pw" b2b_payment "CREATE TABLE sneaky (id int)"
+denied "lending app cannot open the admin database" "$no_connect" b2b_lending_app "$app_pw" lending "SELECT 1"
 denied "knowledge user cannot open the lending database" "$no_connect" b2b_knowledge "$knowledge_pw" b2b_lending "SELECT 1"
 denied "keycloak user cannot open the lending database" "$no_connect" keycloak "$keycloak_db_pw" b2b_lending "SELECT 1"
 denied "a wrong password is refused" "password authentication failed" b2b_lending_app wrong b2b_lending "SELECT 1"
@@ -68,7 +72,8 @@ denied "the old password stops working after rotation" "password authentication 
 echo "ok: bootstrap can run again and keeps the data"
 
 logs="$(compose logs --no-color postgres)"
-for pw in "$admin_pw" "$owner_pw" "$app_pw" "$knowledge_pw" "$keycloak_db_pw" "$old_app_pw"; do
+for pw in "$admin_pw" "$owner_pw" "$app_pw" "$payment_owner_pw" "$payment_app_pw" "$knowledge_pw" \
+    "$keycloak_db_pw" "$old_app_pw"; do
     [[ "$logs" != *"$pw"* ]] || fail "a password is in the PostgreSQL log"
 done
 echo "ok: no passwords in the PostgreSQL log"

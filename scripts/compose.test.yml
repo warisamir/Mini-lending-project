@@ -19,3 +19,13 @@ services:
     container_name: !reset null
     restart: "no"
     ports: !override ["127.0.0.1::8082"]
+  kafka:
+    container_name: !reset null
+    restart: "no"
+    ports: !reset []
+  payment-migrate:
+    container_name: !reset null
+  payment-service:
+    container_name: !reset null
+    restart: "no"
+    ports: !override ["127.0.0.1::8081"]

@@ -8,7 +8,7 @@ import java.util.UUID;
 import com.waris.lending.loan.consent.ConsentAction;
 import com.waris.lending.loan.consent.ConsentEvent;
 import com.waris.lending.loan.consent.ConsentPurpose;
-import com.waris.lending.loan.shared.Actor;
+import com.waris.lending.platform.web.Actor;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

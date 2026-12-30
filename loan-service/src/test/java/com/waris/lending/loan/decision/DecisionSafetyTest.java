@@ -9,15 +9,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-import com.waris.lending.loan.IntegrationTest;
+import com.waris.lending.platform.test.IntegrationTest;
 import com.waris.lending.loan.application.ApplicationDetails;
 import com.waris.lending.loan.application.ApplicationStatus;
 import com.waris.lending.loan.application.BusinessType;
 import com.waris.lending.loan.application.LoanApplicationService;
 import com.waris.lending.loan.consent.ConsentAction;
 import com.waris.lending.loan.consent.ConsentPurpose;
-import com.waris.lending.loan.shared.Actor;
-import com.waris.lending.loan.shared.Role;
+import com.waris.lending.platform.web.Actor;
+import com.waris.lending.platform.web.Role;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

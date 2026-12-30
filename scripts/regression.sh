@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Runs every test suite at the same time. Must pass before each push. Needs Docker, Java 17 and Maven.
+# Builds the images, then runs every test suite at the same time. Must pass before each push. Needs Docker, Java 17 and Maven.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 logs="$(mktemp -d)"
-docker build -q -t lending-loan-service:local loan-service >/dev/null || { echo "FAIL: image build"; exit 1; }
+bash scripts/build-images.sh || { echo "FAIL: image build"; exit 1; }
 
+# The services run one after the other: on Windows, two test programs that open the Docker connection in the same instant
+# can make one of them fail.
 declare -A suites=(
-    [loan-service]="mvn -B -f loan-service/pom.xml test"
+    [services]="mvn -B test"
     [infrastructure]="bash scripts/infra-test.sh"
     [end-to-end]="bash scripts/e2e-test.sh"
 )

@@ -21,19 +21,23 @@ jobs:
       - run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs --scanners secret --offline-scan --exit-code 1 --no-progress /src
 
   image:
-    name: No fixable vulnerabilities in the image
+    name: No fixable vulnerabilities in ${{ matrix.service }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [loan-service, payment-service]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -q -t lending-loan-service:local loan-service
-      - run: docker save lending-loan-service:local -o image.tar
+      - run: docker build -q -t service --build-arg SERVICE=${{ matrix.service }} .
+      - run: docker save service -o image.tar
       - run: >
           docker run --rm -v "$PWD:/src:ro" aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
           image --input /src/image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress
 
-  loan-service:
-    name: loan-service tests
+  services:
+    name: Service tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,7 +47,7 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: mvn -B -f loan-service/pom.xml test
+      - run: mvn -B -T 3 test
 
   containers:
     name: ${{ matrix.suite }}
@@ -55,6 +59,6 @@ jobs:
         suite: [infra-test, e2e-test]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -q -t lending-loan-service:local loan-service
+      - run: bash scripts/build-images.sh
         if: matrix.suite == 'e2e-test'
       - run: bash scripts/${{ matrix.suite }}.sh

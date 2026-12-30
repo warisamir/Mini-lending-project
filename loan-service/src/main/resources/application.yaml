@@ -1,6 +1,8 @@
 spring:
   application:
     name: loan-service
+  config:
+    import: classpath:platform.yaml
 
   # The app user can read and add rows. It can change only what a migration grants.
   datasource:
@@ -22,10 +24,6 @@ spring:
         jdbc:
           time_zone: UTC
 
-  # Off here, so the running service never holds the owner password. See application-migrate.yaml.
-  flyway:
-    enabled: false
-
   security:
     oauth2:
       resourceserver:
@@ -35,17 +33,6 @@ spring:
 
 server:
   port: 8082
-  shutdown: graceful
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health
-  endpoint:
-    health:
-      probes:
-        enabled: true
 
 # PILOT DEFAULTS, not approved by a lender. Change the version whenever a number changes: it is stored with every
 # eligibility check and offer.

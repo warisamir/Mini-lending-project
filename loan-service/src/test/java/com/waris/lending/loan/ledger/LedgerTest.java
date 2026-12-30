@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 
-import com.waris.lending.loan.IntegrationTest;
+import com.waris.lending.platform.test.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,8 +55,8 @@ class LedgerTest extends IntegrationTest {
                 VALUES (?, 'test', 100000, 18, 12, 2000, 360, 97640, 9168, 10016, 22.63, 3, now(), now())
                 RETURNING id""", Long.class, application);
         jdbc.update("""
-                INSERT INTO loan (id, application_id, offer_id, borrower_id, status, version, accepted_at)
-                VALUES (?, ?, ?, 'ledger-test', 'AWAITING_DISBURSEMENT', 0, now())""", loanId, application, offer);
+                INSERT INTO loan (id, application_id, offer_id, borrower_id, status, version, accepted_at, payout_id)
+                VALUES (?, ?, ?, 'ledger-test', 'AWAITING_DISBURSEMENT', 0, now(), gen_random_uuid())""", loanId, application, offer);
     }
 
     @Test

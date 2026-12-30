@@ -253,3 +253,27 @@ Format:
 - Context: The first CI image scan found critical flaws in Tomcat 11.0.24 (Spring Boot 4.1.1) and outdated packages in the Ubuntu base image.
 - Decision: Update both services to Spring Boot 4.1.4. loan-service moves to `eclipse-temurin:17-jre-alpine`.
 - Status: active
+
+## D-032: One Maven build with a shared `platform` module
+- Date: 2026-12-30
+- Decision: A root `pom.xml` builds `platform` (security, errors, events, test support), `loan-service` and `payment-service`. One root `Dockerfile` builds every service. `.dockerignore` lets in only the build inputs, so `.env` never enters a build.
+- Alternatives: copy the security and event code into each service (the copies drift apart).
+- Status: active
+
+## D-033: payment-service rebuilt on its own database
+- Date: 2026-12-30
+- Decision: Database `b2b_payment` with an owner and an app user, which replaces the use of the database admin. The old `lending` database is left untouched. Keeps D-004, D-006 to D-010, with these changes: status names are `SUCCEEDED` and `FAILED`; the key is unique per kind and borrower, so nobody can block another person's payment by using its key; a repeated key is compared field by field, not by hash; the gateway mode has no default in the service.
+- Safety: one live payout per loan (unique index); amounts and people cannot change (column grants); final payments cannot change (trigger). A payment the provider never received is sent again with the same reference, never a new one.
+- Status: active
+
+## D-034: Events between the services
+- Date: 2026-12-30
+- Decision: Builds D-013. Each service saves events in `outbox_event` with the change they report, and a relay sends them to Kafka in order. Consumers recognise repeats by payment id, through unique keys and ledger references, so there is no separate table of seen event ids. An event that fails every retry goes to a `.dead-letter` topic.
+- Open for step 14: Kafka has no sign-in yet, so anything on the Docker network could send an event. Add authentication, per-topic permissions and an alert on dead letters.
+- Status: active
+
+## D-035: How repayments are applied
+- Date: 2026-12-30
+- Decision: Oldest instalment first, interest before principal. Anything beyond the full amount is booked as owed back to the borrower. Interest counts as income when paid. Balances and days past due come from the ledger, not from stored totals.
+- Open, needed before stage 2: early repayment that lowers interest (today full scheduled interest is due), cooling-off exit, late charges, paying refunds out, interest accrual, and daily reconciliation with the provider's statement.
+- Status: active, incomplete as listed

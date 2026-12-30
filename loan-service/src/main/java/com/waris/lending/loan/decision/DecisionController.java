@@ -8,7 +8,7 @@ import com.waris.lending.loan.audit.AuditAction;
 import com.waris.lending.loan.audit.AuditEvent;
 import com.waris.lending.loan.policy.EligibilityCheck;
 import com.waris.lending.loan.policy.EligibilityRule;
-import com.waris.lending.loan.shared.Actor;
+import com.waris.lending.platform.web.Actor;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

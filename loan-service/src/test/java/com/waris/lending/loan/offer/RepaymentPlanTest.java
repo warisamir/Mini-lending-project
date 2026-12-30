@@ -38,6 +38,15 @@ class RepaymentPlanTest {
                     .allSatisfy(part -> assertThat(part.interest()).isNotNegative());
             assertThat(plan.instalments().stream().map(Instalment::principal).reduce(BigDecimal.ZERO, BigDecimal::add))
                     .as("%s at %s over %s", principal, rate, months).isEqualByComparingTo(principal);
+            BigDecimal owed = principal.add(plan.totalInterest());
+            BigDecimal paid = BigDecimal.valueOf(random.nextInt(2_000_000), 2).min(owed);
+            var part = plan.split(paid);
+            assertThat(part.interest().add(part.principal())).as("nothing is lost").isEqualByComparingTo(paid);
+            assertThat(part.excess()).isZero();
+            var all = plan.split(owed.add(BigDecimal.TEN));
+            assertThat(all.principal()).isEqualByComparingTo(principal);
+            assertThat(all.interest()).isEqualByComparingTo(plan.totalInterest());
+            assertThat(all.excess()).isEqualByComparingTo(BigDecimal.TEN);
             BigDecimal usual = plan.instalments().get(0).total();
             BigDecimal last = plan.instalments().get(months - 1).total();
             assertThat(last.subtract(usual).abs()).as("last instalment").isLessThanOrEqualTo(BigDecimal.ONE);

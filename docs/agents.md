@@ -1,6 +1,6 @@
 # B2B Lending (India): Agent Definitions
 
-Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-5 are done; no agent is built yet. Extends [system-design.md](system-design.md).
+Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-6 are done; no agent is built yet. Extends [system-design.md](system-design.md).
 
 ## 1. Scope
 
@@ -101,7 +101,7 @@ flowchart LR
 | Store | Holds | System of record? |
 |---|---|---|
 | Postgres `b2b_lending` (new, own user) | Applications, decisions, loans, ledger, agent runs | Yes |
-| Postgres `payment` (existing service) | Payments | Yes |
+| Postgres `b2b_payment` (own owner and app users) | Payments | Yes |
 | Postgres `b2b_knowledge` (new, own user, pgvector) | Policy chunks and embeddings | No, rebuildable |
 | RustSearch | Business names, policy text, documents (BM25, fuzzy, filters) | No, rebuildable |
 
@@ -176,7 +176,7 @@ Each step is finished only when its check passes.
 | 3 | Compose: new databases, pgvector, RustSearch | Done 2026-12-30: healthy, and access rules tested by `scripts/infra-test.sh` |
 | 4 | `loan-service`: application, state machine, consent, audit | Done 2026-12-30: every illegal move rejected, two-person rule and append-only history enforced by the database |
 | 5 | Rules, pricing, APR, KFS, schedule, ledger | Done 2026-12-30: balance enforced by the database; APR matches RBI's illustration |
-| 6 | `payment-service` rebuild from existing design | Same key never pays twice under concurrency |
+| 6 | `payment-service` rebuild from existing design | Done 2026-12-30: 16 simultaneous requests with one key pay once |
 | 7 | Agent registry, run records, release gate, A11 | A deliberately broken agent version is blocked |
 | 8 | Policy index and A6 | Recall and citation accuracy on a fixed question set |
 | 9 | A2, then A7 | Field accuracy on labelled synthetic documents |

@@ -25,3 +25,6 @@ replay_pid*
 
 # Local environment secrets
 .env
+
+# Build output
+target/

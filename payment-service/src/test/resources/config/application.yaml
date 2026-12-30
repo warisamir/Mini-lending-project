@@ -1,0 +1,6 @@
+test.database-owner: b2b_payment_owner
+lending.events.retries: 1
+payment:
+  gateway.mode: test
+  # Tests start recovery themselves.
+  recovery.interval: 1h

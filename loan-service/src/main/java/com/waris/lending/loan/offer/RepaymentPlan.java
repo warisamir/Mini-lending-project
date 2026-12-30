@@ -45,6 +45,24 @@ public record RepaymentPlan(List<Instalment> instalments) {
         return instalments.stream().map(Instalment::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    /** How a total amount paid divides up. Each instalment takes interest first, then principal, oldest first. */
+    public record Split(BigDecimal interest, BigDecimal principal, BigDecimal excess) {
+    }
+
+    public Split split(BigDecimal totalPaid) {
+        BigDecimal left = totalPaid;
+        BigDecimal interest = BigDecimal.ZERO;
+        BigDecimal principal = BigDecimal.ZERO;
+        for (Instalment instalment : instalments) {
+            BigDecimal toInterest = left.min(instalment.interest());
+            BigDecimal toPrincipal = left.subtract(toInterest).min(instalment.principal());
+            interest = interest.add(toInterest);
+            principal = principal.add(toPrincipal);
+            left = left.subtract(toInterest).subtract(toPrincipal);
+        }
+        return new Split(interest, principal, left);
+    }
+
     /**
      * Annual percentage rate as RBI's Key Fact Statement illustration defines it: twelve times the monthly rate at
      * which the instalments are worth exactly what the borrower received after charges.

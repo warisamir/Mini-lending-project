@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the login server and loan-service as containers and takes one application from draft to approved,
-# signed in as real users.
+# Runs the login server and both services as containers and takes one application from draft to a paid-out loan with
+# a first repayment, signed in as real users.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/test-lib.sh
@@ -17,12 +17,14 @@ token() {
         sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
 }
 
-# call <expected status> <token> <method> <path> [json]: leaves the response body in $body
+# call <expected status> <token> <method> <path> [json] [header]: leaves the response body in $body
 call() {
     local expected="$1" bearer="$2" method="$3" path="$4" json="${5:-}" output
+    [[ "$path" == http* ]] || path="$api$path"
     local args=(-sS -m 20 -X "$method" -w '\n%{http_code}' -H "Authorization: Bearer $bearer")
     [[ -z "$json" ]] || args+=(-H 'Content-Type: application/json' -d "$json")
-    output="$(curl "${args[@]}" "$api$path")" || fail "$method $path: no answer"
+    [[ -z "${6:-}" ]] || args+=(-H "$6")
+    output="$(curl "${args[@]}" "$path")" || fail "$method $path: no answer"
     body="${output%$'\n'*}"
     [[ "${output##*$'\n'}" == "$expected" ]] || fail "$method $path: expected $expected, got $output"
 }
@@ -31,22 +33,23 @@ address() { echo "http://$(compose port "$1" "$2")"; }
 
 write_env
 user_pw="$(secret)"
-compose up -d --wait loan-service >/dev/null 2>&1 || fail "services are not healthy"
+compose up -d --wait loan-service payment-service >/dev/null 2>&1 || fail "services are not healthy"
 login="$(address keycloak 8080)"
 api="$(address loan-service 8082)/api/v1/applications"
-echo "ok: login server and loan-service are healthy"
+pay="$(address payment-service 8081)/api/v1/payments"
+echo "ok: login server and both services are healthy"
 
 # The real web client allows only browser sign-in, so the test adds its own clients to this throwaway realm.
 admin="$(curl -sS -m 20 "$login/realms/master/protocol/openid-connect/token" -d grant_type=password \
     -d client_id=admin-cli -d username=admin --data-urlencode "password=$keycloak_admin_pw" |
     sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
 [[ -n "$admin" ]] || fail "Keycloak admin sign-in"
-audience='{"name":"aud","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","config":{"included.client.audience":"loan-service","access.token.claim":"true"}}'
+audience() { printf '{"name":"%s","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","config":{"included.client.audience":"%s","access.token.claim":"true"}}' "$1" "$1"; }
 client='"publicClient":true,"directAccessGrantsEnabled":true'
 curl -fsS -m 30 "$login/admin/realms/lending/partialImport" -H "Authorization: Bearer $admin" \
     -H 'Content-Type: application/json' -d @- >/dev/null <<JSON || fail "load test users"
 {"ifResourceExists":"FAIL",
- "clients":[{"clientId":"e2e",$client,"protocolMappers":[$audience]},{"clientId":"e2e-other",$client}],
+ "clients":[{"clientId":"e2e",$client,"protocolMappers":[$(audience loan-service),$(audience payment-service)]},{"clientId":"e2e-other",$client}],
  "users":[$(user_json asha APPLICANT),$(user_json bilal ANALYST),$(user_json chitra APPROVER)]}
 JSON
 
@@ -77,7 +80,27 @@ call 200 "$applicant" GET "/$id/offer"
 [[ "$body" == *'"annualPercentageRate":"22.63"'* ]] || fail "key facts: $body"
 offer="$(sed -n 's/^{"offerId":\([0-9]*\).*/\1/p' <<<"$body")"
 call 201 "$applicant" POST "/$id/offer/accept" "{\"offerId\":$offer,\"keyFactsRead\":true}"
+loan="$(sed -n 's/^{"id":"\([^"]*\)".*/\1/p' <<<"$body")"
 echo "ok: borrower sees the key facts and accepts"
+
+# wait_for <text>: until the loan statement contains it. Payments reach the loan through Kafka.
+wait_for() {
+    for _ in $(seq 60); do
+        call 200 "$applicant" GET "${api%/applications}/loans/$loan"
+        [[ "$body" != *"$1"* ]] || return 0
+        sleep 0.5
+    done
+    fail "the loan never showed $1: $body"
+}
+wait_for '"status":"ACTIVE"'
+echo "ok: the payout activates the loan"
+repayment="{\"loanId\":\"$loan\",\"amount\":\"45840.00\"}" key="Idempotency-Key: $(secret)"
+call 201 "$applicant" POST "$pay" "$repayment" "$key"
+call 200 "$applicant" POST "$pay" "$repayment" "$key"
+wait_for '"totalPaid":"45840.00"'
+sleep 2
+wait_for '"totalPaid":"45840.00"'
+echo "ok: a repayment sent twice is taken once"
 
 compose restart loan-service >/dev/null 2>&1
 compose up -d --wait loan-service >/dev/null 2>&1 || fail "loan-service did not come back"
@@ -86,7 +109,9 @@ call 200 "$applicant" GET "/$id"
 [[ "$body" == *'"status":"APPROVED"'* ]] || fail "status after restart: $body"
 echo "ok: the decision survives a restart"
 
-settings="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(compose ps -q loan-service)")"
-[[ "$settings" != *OWNER_PASSWORD* ]] || fail "loan-service holds the owner password"
-echo "ok: the running service does not hold the owner password"
+for service in loan-service payment-service; do
+    settings="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(compose ps -q "$service")")"
+    [[ "$settings" != *OWNER_PASSWORD* && "$settings" != *POSTGRES_PASSWORD* ]] || fail "$service holds an owner password"
+done
+echo "ok: the running services do not hold owner passwords"
 echo "PASS"
