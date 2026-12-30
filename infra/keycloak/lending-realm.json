@@ -25,7 +25,8 @@
     "realm": [
       { "name": "APPLICANT", "description": "Applies for a loan" },
       { "name": "ANALYST", "description": "Reviews applications and proposes decisions" },
-      { "name": "APPROVER", "description": "Confirms or returns proposed decisions" }
+      { "name": "APPROVER", "description": "Confirms or returns proposed decisions" },
+      { "name": "AI_OWNER", "description": "Releases AI agent versions and switches agents on or off" }
     ]
   },
   "clients": [

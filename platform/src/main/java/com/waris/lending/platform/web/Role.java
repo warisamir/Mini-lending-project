@@ -6,5 +6,7 @@ public enum Role {
     /** Reviews applications and proposes decisions. */
     ANALYST,
     /** Confirms or returns proposed decisions. */
-    APPROVER
+    APPROVER,
+    /** Releases AI agent versions and switches agents on or off. */
+    AI_OWNER
 }

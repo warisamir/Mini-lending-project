@@ -277,3 +277,21 @@ Format:
 - Decision: Oldest instalment first, interest before principal. Anything beyond the full amount is booked as owed back to the borrower. Interest counts as income when paid. Balances and days past due come from the ledger, not from stored totals.
 - Open, needed before stage 2: early repayment that lowers interest (today full scheduled interest is due), cooling-off exit, late charges, paying refunds out, interest accrual, and daily reconciliation with the provider's statement.
 - Status: active, incomplete as listed
+
+## D-036: AI agent guardrails
+- Date: 2026-12-30
+- Decision: Agents run only through `AgentRunner`, inside loan-service. Any failed check, outage or limit sends the work to a person.
+
+| Guardrail | How |
+|---|---|
+| Release | An agent works on real applications only after a passed evaluation and approval by an `AI_OWNER`. The database refuses approval of a failed scorecard. Any change to the prompt, model or output fields is a new version |
+| Evaluation (A11) | Fixed cases scored by code: accuracy at least 90%, "not found" and hidden-order cases 100%, and never worse than the live version on the same cases |
+| Input | PAN, GSTIN, Aadhaar, phone and email are masked. Length is limited. Data sits between random markers and is declared to be data |
+| Tools | None. Java collects the input and uses the output, so an agent cannot fetch or change anything |
+| Output | Exact JSON fields, valid values, only sources it was given, no personal data, plus rules per agent. One retry |
+| Spend | A daily token budget. Simultaneous runs can pass it slightly |
+| Off switch | By an `AI_OWNER`, or automatically when half of the last 20 runs (at least 10) are unusable. Only a person can switch it on again |
+| Record | Every call: version, input hash, masked output, problems, tokens and time. Append-only |
+
+- Limits of this: names and addresses are not masked, so real borrower data still needs an India-hosted model. Masking matches known number formats only. Passing hidden-order cases lowers the risk of such attacks but does not remove it, which is why agents have no tools and a person decides.
+- Status: active. No real model is connected yet.

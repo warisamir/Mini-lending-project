@@ -34,6 +34,12 @@ spring:
 server:
   port: 8082
 
+# Limits for AI agents. Reaching one sends the work to a person; lending never waits for an agent.
+lending.agents:
+  max-input-characters: 24000
+  max-output-tokens: 1500
+  daily-tokens: 200000
+
 # PILOT DEFAULTS, not approved by a lender. Change the version whenever a number changes: it is stored with every
 # eligibility check and offer.
 lending:
