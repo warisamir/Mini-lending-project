@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Builds the images, then runs every test suite at the same time. Must pass before each push. Needs Docker, Java 17 and Maven.
+# Runs every test suite at the same time. Must pass before each push. Needs Docker, Java 17 and Maven.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 logs="$(mktemp -d)"
-bash scripts/build-images.sh || { echo "FAIL: image build"; exit 1; }
 
 # The services run one after the other: on Windows, two test programs that open the Docker connection in the same instant
 # can make one of them fail.
 declare -A suites=(
     [services]="mvn -B test"
     [infrastructure]="bash scripts/infra-test.sh"
-    [end-to-end]="bash scripts/e2e-test.sh"
+    [end-to-end]="bash scripts/e2e-test.sh --build"
 )
 declare -A pids
 for name in "${!suites[@]}"; do

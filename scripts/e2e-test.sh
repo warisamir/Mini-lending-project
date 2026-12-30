@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/test-lib.sh
+[[ "${1:-}" != --build ]] || bash scripts/build-images.sh || { echo "FAIL: image build" >&2; exit 1; }
 
 user_json() {
     printf '{"username":"%s","email":"%s@example.com","emailVerified":true,"firstName":"Test","lastName":"User","enabled":true,"credentials":[{"type":"password","value":"%s"}],"realmRoles":["%s"]}' \

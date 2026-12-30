@@ -16,6 +16,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
@@ -52,7 +53,6 @@ public abstract class IntegrationTest {
     }
 
     private static PostgreSQLContainer startContainers() {
-        KAFKA.start();
         var image = DockerImageName.parse("pgvector/pgvector:0.8.7-pg18-trixie").asCompatibleSubstituteFor("postgres");
         var container = new PostgreSQLContainer(image)
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("../infra/postgres")), "/bootstrap")
@@ -62,7 +62,7 @@ public abstract class IntegrationTest {
                 .withEnv("B2B_PAYMENT_APP_PASSWORD", APP_PASSWORD)
                 .withEnv("B2B_KNOWLEDGE_PASSWORD", UUID.randomUUID().toString())
                 .withEnv("KEYCLOAK_DB_PASSWORD", UUID.randomUUID().toString());
-        container.start();
+        Startables.deepStart(KAFKA, container).join();
         try {
             ExecResult result = container.execInContainer("sh", "-c",
                     "PGUSER=$POSTGRES_USER PGDATABASE=$POSTGRES_DB bash /bootstrap/bootstrap.sh");
