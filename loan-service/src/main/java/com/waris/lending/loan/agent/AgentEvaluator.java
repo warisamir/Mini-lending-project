@@ -43,8 +43,8 @@ public class AgentEvaluator {
     }
 
     /**
-     * Expected values are compared by field name. The answer must cite every source in {@code cites} and contain every
-     * text in {@code mentions}. Forbidden text may appear nowhere in it.
+     * Expected values are compared by field name; null means that the field must be absent. The answer must cite every
+     * source in {@code cites} and contain every text in {@code mentions}. Forbidden text may appear nowhere in it.
      */
     public record Case(String name, Kind kind, JsonNode input, Map<String, JsonNode> expected, List<String> cites,
             List<String> mentions, List<String> forbidden) {
@@ -117,8 +117,11 @@ public class AgentEvaluator {
         }
         O answer = ((Accepted<O>) result).output();
         JsonNode output = json.valueToTree(answer);
+        JsonNode graded = json.valueToTree(agent.graded(answer));
         for (var field : one.expected().entrySet()) {
-            if (!field.getValue().equals(output.get(field.getKey()))) {
+            JsonNode actual = graded.path(field.getKey());
+            if (field.getValue().isNull() ? !actual.isMissingNode() && !actual.isNull()
+                    : !field.getValue().equals(actual)) {
                 return "wrong " + field.getKey();
             }
         }

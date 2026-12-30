@@ -7,7 +7,8 @@ env_file="$(mktemp)"
 export MSYS_NO_PATHCONV=1
 if command -v cygpath >/dev/null; then env_file="$(cygpath -m "$env_file")"; fi
 
-secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+# secret [bytes]
+secret() { od -An -N"${1:-24}" -tx1 /dev/urandom | tr -d ' \n'; }
 
 compose() {
     docker compose -p "$project" --env-file "$env_file" -f docker-compose.yml -f scripts/compose.test.yml "$@"
@@ -40,6 +41,7 @@ B2B_PAYMENT_OWNER_PASSWORD=$payment_owner_pw
 B2B_PAYMENT_APP_PASSWORD=$payment_app_pw
 B2B_KNOWLEDGE_PASSWORD=$knowledge_pw
 KEYCLOAK_DB_PASSWORD=$keycloak_db_pw
+DOCUMENT_KEY=$(secret 32)
 KEYCLOAK_ADMIN_PASSWORD=$keycloak_admin_pw
 REDIS_MAXMEMORY=64mb
 KAFKA_HEAP_OPTS=-Xmx256m

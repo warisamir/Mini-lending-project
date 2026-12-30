@@ -9,6 +9,8 @@ import java.util.Set;
  */
 public interface Agent<I, O extends AgentOutput> {
 
+    String LLAMA = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
     AgentId id();
 
     String version();
@@ -31,6 +33,11 @@ public interface Agent<I, O extends AgentOutput> {
 
     /** Rules of this agent that the output breaks. Empty if none. */
     List<String> problems(I input, O output);
+
+    /** What an evaluation compares with the expected values, by name. */
+    default Object graded(O output) {
+        return output;
+    }
 
     /** Classpath location of the fixed evaluation cases. */
     String testSet();

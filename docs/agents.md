@@ -1,6 +1,6 @@
 # B2B Lending (India): Agent Definitions
 
-Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-8 are done. A6 is built but not released. Extends [system-design.md](system-design.md).
+Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-9 are built. A2, A6 and A7 are not released yet. Extends [system-design.md](system-design.md).
 
 ## 1. Scope
 
@@ -38,12 +38,12 @@ Until then the software never presents itself as a lender or offers a real loan.
 | # | Agent | Input | Output | Tools (read-only) | Must never |
 |---|---|---|---|---|---|
 | A1 | **Intake** | Applicant's answers | Structured application, list of missing items | Application checklist | Promise approval, rate or amount |
-| A2 | **Document** | Bank statement, GST return, registration papers | Extracted fields, each with page and confidence | File store | Fill in an unreadable value |
+| A2 | **Document** | Bank statement, GST return, registration papers | Extracted fields, each with its page and a quote that Java checks | None: Java hands it the text | Fill in an unreadable value |
 | A3 | **Business verification (KYB)** | A1 and A2 output | Match or mismatch per field (name, PAN, GSTIN, owners) | RustSearch name lookup, simulated registries | Mark verified on a fuzzy match alone |
 | A4 | **Cash-flow analyst** | Metrics already computed in Java | Plain-language findings and questions to ask | Metrics API | Calculate figures itself |
 | A5 | **Fraud signals** | Application, document fingerprints | Signals with evidence, for review | RustSearch, pgvector similarity | Reject an application |
 | A6 | **Policy** | A question or an application | Answer with cited clauses | RustSearch + pgvector over policy and RBI text | Answer without a citation |
-| A7 | **Credit memo** | Rule results, A3-A6 output | Draft memo: strengths, risks, open questions | None | Change a rule result or approve |
+| A7 | **Credit memo** | Facts from Java: rule results, A2 output, comparisons (A3-A5 output once built) | Draft memo: strengths, risks, open questions | None | Change a rule result or approve |
 | A8 | **Compliance reviewer** | Key Fact Statement, messages, consent log | Pass or issue list, with clause | A6 | Waive a failed rule check |
 | A9 | **Servicing** | Repayment schedule, payment events | Draft reminders, early-stress alerts | Loan read API | Threaten, or contact third parties |
 | A10 | **Borrower support** | Borrower's question | Answer, or hand-off to a grievance officer | Own-loan read API, A6 | Show another borrower's data |
@@ -180,7 +180,7 @@ Each step is finished only when its check passes.
 | 6 | `payment-service` rebuild from existing design | Done 2026-12-30: 16 simultaneous requests with one key pay once |
 | 7 | Agent registry, run records, release gate, A11 | Done 2026-12-30: a version that obeys orders hidden in a document is blocked, in code and by the database (D-036) |
 | 8 | Policy index and A6 | Built 2026-12-30: search finds the right clause for all 51 questions that have one. The final version still needs its full answer check (D-037) |
-| 9 | A2, then A7 | Field accuracy on labelled synthetic documents |
+| 9 | A2, then A7 | Built 2026-12-30: upload, checks and fallback tested. Accuracy on the 19 labelled documents and 11 memo cases is not measured yet (D-038) |
 | 10 | A12 | Finds planted problems: unapproved version, missing citation, drift |
 | 11 | A3, A4, A5 | Each passes its own test set |
 | 12 | A8, A9, A10 | Injection and cross-borrower access tests pass |

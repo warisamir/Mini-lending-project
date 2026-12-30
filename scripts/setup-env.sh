@@ -9,11 +9,11 @@ is_set() { grep -q "^$1=[^[:space:]]" .env; }
 save() { printf '\n%s=%s\n' "$1" "$2" >>.env; }
 
 for name in B2B_LENDING_OWNER_PASSWORD B2B_LENDING_APP_PASSWORD B2B_PAYMENT_OWNER_PASSWORD B2B_PAYMENT_APP_PASSWORD \
-    B2B_KNOWLEDGE_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD; do
+    B2B_KNOWLEDGE_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD DOCUMENT_KEY; do
     if is_set "$name"; then
         echo "already set: $name"
     else
-        save "$name" "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+        save "$name" "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
         echo "created:     $name"
     fi
 done

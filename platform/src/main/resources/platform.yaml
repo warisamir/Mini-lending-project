@@ -5,6 +5,7 @@ spring:
     group:
       migrate: job
       policy-check: job
+      agent-check: job
   # More than one timer thread, so a slow job cannot hold up the events.
   task:
     scheduling:

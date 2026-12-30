@@ -38,6 +38,10 @@ public class DomainException extends RuntimeException {
         return new DomainException(HttpStatus.UNPROCESSABLE_CONTENT, "not-eligible", message);
     }
 
+    public static DomainException unreadable(String message) {
+        return new DomainException(HttpStatus.UNPROCESSABLE_CONTENT, "unreadable", message);
+    }
+
     public static DomainException unavailable(String message) {
         return new DomainException(HttpStatus.SERVICE_UNAVAILABLE, "unavailable", message);
     }

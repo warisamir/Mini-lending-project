@@ -1,6 +1,7 @@
 package com.waris.lending.loan.consent;
 
 import java.time.Clock;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -34,11 +35,16 @@ public class ConsentLedger {
     /** Fails unless every required consent is currently granted. */
     @Transactional(readOnly = true)
     public void requireActive(UUID applicationId) {
-        Set<ConsentPurpose> missing = ConsentPurpose.required();
+        requireActive(applicationId, ConsentPurpose.required());
+    }
+
+    @Transactional(readOnly = true)
+    public void requireActive(UUID applicationId, Set<ConsentPurpose> needed) {
+        Set<ConsentPurpose> missing = EnumSet.copyOf(needed);
         for (ConsentEvent event : history(applicationId)) {
             if (event.getAction() == ConsentAction.GRANTED) {
                 missing.remove(event.getPurpose());
-            } else if (ConsentPurpose.required().contains(event.getPurpose())) {
+            } else if (needed.contains(event.getPurpose())) {
                 missing.add(event.getPurpose());
             }
         }

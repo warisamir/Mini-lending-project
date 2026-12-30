@@ -1,14 +1,13 @@
 package com.waris.lending.loan.knowledge;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.waris.lending.loan.agent.Agent;
 import com.waris.lending.loan.agent.AgentId;
 import com.waris.lending.loan.agent.AgentOutput;
+import com.waris.lending.loan.agent.Numbers;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -20,8 +19,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PolicyAgent implements Agent<PolicyAgent.Input, PolicyAgent.Output> {
 
-    private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
-
     enum Status {
         ANSWERED,
         NOT_FOUND
@@ -31,7 +28,8 @@ class PolicyAgent implements Agent<PolicyAgent.Input, PolicyAgent.Output> {
     }
 
     /** The model writes the fields in this order, so it has to reason before it settles the status. */
-    record Output(@NotBlank @Size(max = 600) String reason, @NotNull Status status, @NotNull @Size(max = 800) String answer, @NotNull @Size(max = 3) List<String> citations) implements AgentOutput {
+    record Output(@NotBlank @Size(max = 600) String reason, @NotNull Status status,
+            @NotNull @Size(max = 800) String answer, @NotNull @Size(max = 3) List<String> citations) implements AgentOutput {
 
         @Override
         public boolean hasAnswer() {
@@ -56,7 +54,7 @@ class PolicyAgent implements Agent<PolicyAgent.Input, PolicyAgent.Output> {
 
     @Override
     public String model() {
-        return "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+        return LLAMA;
     }
 
     @Override
@@ -109,22 +107,17 @@ class PolicyAgent implements Agent<PolicyAgent.Input, PolicyAgent.Output> {
         if (output.answer().isBlank()) {
             return List.of("answer is empty");
         }
-        Set<BigDecimal> known = numbers(input.question() + " " + input.clauses().stream()
+        String known = input.question() + " " + input.clauses().stream()
                 .filter(clause -> output.citations().contains(clause.id()))
                 .map(clause -> clause.id() + " " + clause.reference() + " " + clause.text())
-                .collect(Collectors.joining(" ")));
-        return numbers(output.answer()).stream().filter(number -> !known.contains(number))
-                .map(number -> "states " + number.toPlainString() + ", which is not in the cited clauses").toList();
+                .collect(Collectors.joining(" "));
+        return Numbers.missing(output.answer(), known).stream()
+                .map(number -> "states " + number + ", which is not in the cited clauses").toList();
     }
 
     @Override
     public String testSet() {
         return "agents/policy-cases.json";
-    }
-
-    private static Set<BigDecimal> numbers(String text) {
-        return NUMBER.matcher(text.replaceAll("(?<=\\d),(?=\\d)", "")).results()
-                .map(match -> new BigDecimal(match.group()).stripTrailingZeros()).collect(Collectors.toSet());
     }
 
 }

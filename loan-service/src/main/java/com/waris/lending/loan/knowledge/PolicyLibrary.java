@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import com.waris.lending.loan.agent.Prompt;
 import com.waris.lending.loan.policy.LendingPolicy;
+import com.waris.lending.loan.shared.Rupees;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
@@ -22,7 +23,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class PolicyLibrary {
 
-    private static final BigDecimal LAKH = new BigDecimal(100_000);
 
     private final Map<String, Clause> clauses = new LinkedHashMap<>();
     private final String version;
@@ -56,9 +56,9 @@ class PolicyLibrary {
 
     private static Map<String, String> values(LendingPolicy policy) {
         return Map.ofEntries(
-                Map.entry("minAmount", rupees(policy.minAmount())),
-                Map.entry("maxAmount", rupees(policy.maxAmount())),
-                Map.entry("minAnnualTurnover", rupees(policy.minAnnualTurnover())),
+                Map.entry("minAmount", Rupees.format(policy.minAmount())),
+                Map.entry("maxAmount", Rupees.format(policy.maxAmount())),
+                Map.entry("minAnnualTurnover", Rupees.format(policy.minAnnualTurnover())),
                 Map.entry("maxPercentOfTurnover", percent(policy.maxPercentOfTurnover())),
                 Map.entry("annualRate", percent(policy.annualRate())),
                 Map.entry("processingFeePercent", percent(policy.processingFeePercent())),
@@ -68,15 +68,6 @@ class PolicyLibrary {
                 Map.entry("minMonthsInBusiness", String.valueOf(policy.minMonthsInBusiness())),
                 Map.entry("coolingOffDays", String.valueOf(policy.coolingOffDays())),
                 Map.entry("offerValidDays", String.valueOf(policy.offerValidDays())));
-    }
-
-    /** Indian digit groups: Rs 10,00,000 (10 lakh). */
-    static String rupees(BigDecimal amount) {
-        String plain = plain(amount);
-        int point = plain.indexOf('.');
-        String whole = point < 0 ? plain : plain.substring(0, point);
-        String text = "Rs " + whole.replaceAll("(?<=\\d)(?=(\\d\\d)+\\d$)", ",") + plain.substring(whole.length());
-        return amount.compareTo(LAKH) < 0 ? text : text + " (" + plain(amount.movePointLeft(5)) + " lakh)";
     }
 
     private static String percent(BigDecimal value) {

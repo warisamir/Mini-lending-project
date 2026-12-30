@@ -56,7 +56,7 @@ class DecisionService {
 
     @Transactional(readOnly = true)
     EligibilityCheck latestEligibility(Actor actor, UUID id) {
-        requireStaffView(actor, id);
+        applications.getForStaff(actor, id);
         return eligibility.latest(id)
                 .orElseThrow(() -> DomainException.conflict("Eligibility has not been checked yet"));
     }
@@ -93,19 +93,15 @@ class DecisionService {
 
     @Transactional(readOnly = true)
     DecisionProposal currentProposal(Actor actor, UUID id) {
-        requireStaffView(actor, id);
+        applications.getForStaff(actor, id);
         return proposals.findFirstByApplicationIdOrderByIdDesc(id)
                 .orElseThrow(() -> DomainException.conflict("No decision has been proposed yet"));
     }
 
     @Transactional(readOnly = true)
     List<AuditEvent> auditHistory(Actor actor, UUID id) {
-        requireStaffView(actor, id);
+        applications.getForStaff(actor, id);
         return audit.history(id);
-    }
-
-    private void requireStaffView(Actor actor, UUID id) {
-        applications.getForStaff(actor, actor.roles().contains(Role.APPROVER) ? Role.APPROVER : Role.ANALYST, id);
     }
 
     private EligibilityCheck runEligibilityCheck(Actor actor, LoanApplication application) {

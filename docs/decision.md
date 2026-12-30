@@ -314,3 +314,15 @@ Format:
 - Repeat: `docker compose run --rm loan-service --spring.profiles.active=policy-check`. It uses nearly half of a day's quota and releases nothing.
 - Open: a full check of the current version, then evaluation and approval by the AI owner. An evaluation is one request that takes about four minutes.
 - Status: active, agent not released
+
+## D-038: Documents, agent A2 and agent A7
+- Date: 2026-12-30
+- Upload: PDF only, 5 MB, 60 pages, 20 per application, three kinds: bank statement, GST annual return, registration certificate. File names are not kept. Scans without text go to a person; there is no OCR.
+- Untrusted files: each PDF is opened in a separate Java process with 96 MB of memory, 15 seconds and an empty environment, so it cannot exhaust the service and is not handed its passwords. The process still runs in the same container as the same user, so this is not a full sandbox (step 14). Files are only sent back as downloads. There is no virus scan yet (step 14).
+- Storage: file and text are encrypted with AES-256-GCM under `DOCUMENT_KEY`, tied to the document id, and stored in PostgreSQL. Values read from a document are stored unencrypted, like the application itself. Without the key, uploads answer 503 and lending goes on. If the key is lost, the documents are lost: keep a copy apart from the database backup. Each row names its key, but changing the key is not built yet.
+- Consent: uploading needs `APPLICATION_PROCESSING`; both agents need `AI_DOCUMENT_ANALYSIS`, checked at each run.
+- A2 copies each value with its page and a quote. Java refuses the answer unless the quote is on that page and the value is in the quote, and Java, not the model, turns it into a date or amount. This replaces a confidence number given by the model, which proves nothing. It cannot catch a value taken from the wrong line; for bank statements Java also checks that the figures add up. PAN and GSTIN are masked and never extracted (D-025).
+- A7 gets facts, not documents. Java does every comparison: rules, missing documents, names, declared turnover against GST and bank credits. Business names are left out, except where the applicant writes one in the purpose. A memo is refused if it leaves out a concern, praises one, uses a number that is not in the cited facts, or hints at a decision. Analysts always get the facts, even without a memo.
+- Pilot default, to be approved: a declared turnover more than 20% above what a document shows is a concern.
+- Measure: `docker compose run --rm loan-service --spring.profiles.active=agent-check --agent=DOCUMENT --agent=CREDIT_MEMO`. It releases nothing.
+- Status: active, agents not released. Their accuracy with the real model is not measured: the free Cloudflare quota of 2026-12-30 was used up.

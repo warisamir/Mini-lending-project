@@ -24,6 +24,13 @@ spring:
         jdbc:
           time_zone: UTC
 
+  # Uploads stay in memory, so an unencrypted copy never reaches the disk.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 6MB
+
   security:
     oauth2:
       resourceserver:
@@ -33,6 +40,10 @@ spring:
 
 server:
   port: 8082
+
+# Encrypts uploaded documents: 64 hexadecimal digits. Without it, uploads are refused and lending goes on. If it is
+# lost, the documents cannot be read again.
+lending.documents.key: ${DOCUMENT_KEY:}
 
 # "cloudflare" switches the AI model on. For made-up and public data only: it may leave India.
 lending.ai.provider: ${AI_PROVIDER:none}

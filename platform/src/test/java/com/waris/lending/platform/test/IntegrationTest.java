@@ -31,6 +31,7 @@ public abstract class IntegrationTest {
     protected static final TestIdentityProvider IDENTITY = new TestIdentityProvider();
     private static final String OWNER_PASSWORD = UUID.randomUUID().toString();
     private static final String APP_PASSWORD = UUID.randomUUID().toString();
+    private static final String DOCUMENT_KEY = (UUID.randomUUID() + "" + UUID.randomUUID()).replace("-", "");
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.1");
     private static final PostgreSQLContainer POSTGRES = startContainers();
@@ -46,6 +47,7 @@ public abstract class IntegrationTest {
         registry.add("B2B_LENDING_APP_PASSWORD", () -> APP_PASSWORD);
         registry.add("B2B_PAYMENT_APP_PASSWORD", () -> APP_PASSWORD);
         registry.add("B2B_KNOWLEDGE_PASSWORD", () -> APP_PASSWORD);
+        registry.add("DOCUMENT_KEY", () -> DOCUMENT_KEY);
         registry.add("OIDC_ISSUER_URI", IDENTITY::issuer);
         registry.add("spring.flyway.enabled", () -> true);
         registry.add("spring.flyway.url", () -> "${spring.datasource.url}");
@@ -96,10 +98,15 @@ public abstract class IntegrationTest {
     }
 
     protected Response send(String token, String method, String path, String json) {
-        var body = json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json);
+        return json == null ? send(token, method, path, null, HttpRequest.BodyPublishers.noBody())
+                : send(token, method, path, "application/json", HttpRequest.BodyPublishers.ofString(json));
+    }
+
+    protected Response send(String token, String method, String path, String contentType,
+            HttpRequest.BodyPublisher body) {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).method(method, body);
-        if (json != null) {
-            request.header("Content-Type", "application/json");
+        if (contentType != null) {
+            request.header("Content-Type", contentType);
         }
         if (token != null) {
             request.header("Authorization", "Bearer " + token);

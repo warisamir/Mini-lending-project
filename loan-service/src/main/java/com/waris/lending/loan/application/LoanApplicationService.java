@@ -108,6 +108,18 @@ public class LoanApplicationService {
         return application;
     }
 
+    /** Read access for an analyst or approver. */
+    @Transactional(readOnly = true)
+    public LoanApplication getForStaff(Actor actor, UUID id) {
+        return getForStaff(actor, actor.roles().contains(Role.APPROVER) ? Role.APPROVER : Role.ANALYST, id);
+    }
+
+    /** For applicant actions on their own application. */
+    @Transactional(readOnly = true)
+    public LoanApplication getOwn(Actor actor, UUID id) {
+        return own(actor, applications.findById(id));
+    }
+
     /** For staff actions. Nobody may work on their own application. */
     @Transactional(readOnly = true)
     public LoanApplication getForStaff(Actor actor, Role role, UUID id) {

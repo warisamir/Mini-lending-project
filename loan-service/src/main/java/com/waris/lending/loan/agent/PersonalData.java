@@ -15,6 +15,8 @@ public final class PersonalData {
         PATTERNS.put("[PAN]", Pattern.compile("(?i)\\b[A-Z]{5}\\d{4}[A-Z]\\b"));
         PATTERNS.put("[AADHAAR]", Pattern.compile("(?<![\\d.])[2-9]\\d{3}[ -]?\\d{4}[ -]?\\d{4}(?![\\d.])"));
         PATTERNS.put("[PHONE]", Pattern.compile("(?<![\\d.])(?:\\+?91[ -]?)?[6-9]\\d{4}[ -]?\\d{5}(?![\\d.])"));
+        // Bank account and other long reference numbers. Amounts have separators or decimals.
+        PATTERNS.put("[NUMBER]", Pattern.compile("(?<![\\d.,])\\d{9,18}(?![\\d.,]*\\d)"));
         PATTERNS.put("[EMAIL]", Pattern.compile("[\\w.+-]+@[\\w-]+\\.[\\w.-]+"));
     }
 

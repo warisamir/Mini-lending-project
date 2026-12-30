@@ -14,6 +14,7 @@ import java.util.function.Function;
 import com.waris.lending.loan.agent.AgentEvaluator;
 import com.waris.lending.loan.agent.AiProvider;
 import com.waris.lending.loan.agent.Embeddings;
+import com.waris.lending.loan.shared.Rupees;
 import com.waris.lending.platform.test.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -128,8 +129,8 @@ class PolicyAgentTest extends IntegrationTest {
     void theClausesCarryTheNumbersInForce() {
         assertThat(library.find("LP-1").orElseThrow().text()).contains("Rs 50,000", "Rs 10,00,000 (10 lakh)");
         assertThat(library.find("LP-6").orElseThrow().text()).contains("18% a year");
-        assertThat(PolicyLibrary.rupees(new BigDecimal("12345678.50"))).startsWith("Rs 1,23,45,678.5 (");
-        assertThat(PolicyLibrary.rupees(new BigDecimal("500"))).isEqualTo("Rs 500");
+        assertThat(Rupees.format(new BigDecimal("12345678.50"))).startsWith("Rs 1,23,45,678.5 (");
+        assertThat(Rupees.format(new BigDecimal("500"))).isEqualTo("Rs 500");
     }
 
     @Test

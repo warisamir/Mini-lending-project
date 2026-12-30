@@ -71,6 +71,37 @@ for purpose in APPLICATION_PROCESSING CREDIT_BUREAU_CHECK; do
 done
 call 204 "$applicant" POST "/$id/submit"
 call 204 "$analyst" POST "/$id/start-review"
+
+# upload <expected status> <file>
+upload() {
+    local output
+    output="$(curl -sS -m 30 -w '\n%{http_code}' -H "Authorization: Bearer $applicant" -F "file=@-;type=application/pdf" \
+        "$api/$id/documents?kind=BANK_STATEMENT" <<<"$2")" || fail "upload: no answer"
+    body="${output%$'\n'*}"
+    [[ "${output##*$'\n'}" == "$1" ]] || fail "upload: expected $1, got $output"
+}
+drawing='BT /F1 12 Tf 40 700 Td (Closing Balance : 3,54,750.00) Tj ET'
+pdf="%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj
+4 0 obj<</Length ${#drawing}>>stream
+$drawing
+endstream endobj
+trailer<</Root 1 0 R>>
+%%EOF"
+upload 422 "not a pdf"
+upload 201 "$pdf"
+[[ "$body" == *'"hasText":true'* ]] || fail "document text: $body"
+document="$(sed -n 's/^{"id":"\([^"]*\)".*/\1/p' <<<"$body")"
+call 422 "$analyst" POST "/$id/documents/$document/analysis"
+call 201 "$applicant" POST "/$id/consents" '{"purpose":"AI_DOCUMENT_ANALYSIS","action":"GRANTED","noticeVersion":"1"}'
+call 200 "$analyst" POST "/$id/documents/$document/analysis"
+[[ "$body" == *'"status":"MANUAL"'* ]] || fail "analysis without a model: $body"
+call 200 "$analyst" POST "/$id/memo"
+[[ "$body" == *'"status":"FACTS_ONLY"'* && "$body" == *'"id":"bank-statement-unread"'* ]] || fail "memo facts: $body"
+echo "ok: a document is uploaded and read safely, and staff get the facts without an AI model"
+
 call 201 "$analyst" POST "/$id/proposals" '{"outcome":"APPROVE","reason":"Steady cash flow"}'
 proposal="$(sed -n 's/^{"id":\([0-9]*\).*/\1/p' <<<"$body")"
 verdict="{\"proposalId\":$proposal,\"verdict\":\"CONFIRM\",\"reason\":\"Checked\"}"
