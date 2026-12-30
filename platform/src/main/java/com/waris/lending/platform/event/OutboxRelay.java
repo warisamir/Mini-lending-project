@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Sends saved events to Kafka. A crash can send an event twice but never lose one, so consumers must expect repeats. */
 @Component
-@Profile("!migrate")
+@Profile("!job")
 @RequiredArgsConstructor
 class OutboxRelay {
 

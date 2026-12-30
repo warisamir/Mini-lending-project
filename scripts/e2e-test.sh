@@ -103,6 +103,20 @@ sleep 2
 wait_for '"totalPaid":"45840.00"'
 echo "ok: a repayment sent twice is taken once"
 
+# There is no AI model in this test, so staff must get the clauses themselves.
+policy="${api%/applications}/policy/questions" question='{"question":"What is the largest loan amount?"}'
+for _ in $(seq 60); do
+    call 200 "$analyst" POST "$policy" "$question"
+    [[ "$body" != *'"id":"LP-1"'* ]] || break
+    sleep 0.5
+done
+[[ "$body" == *'"status":"CLAUSES_ONLY"'* && "$body" == *'"id":"LP-1"'* ]] || fail "policy search: $body"
+call 403 "$applicant" POST "$policy" "$question"
+compose stop rusticsearch >/dev/null 2>&1
+call 503 "$analyst" POST "$policy" "$question"
+call 200 "$applicant" GET "/$id"
+echo "ok: staff find policy clauses, and lending works while search is down"
+
 compose restart loan-service >/dev/null 2>&1
 compose up -d --wait loan-service >/dev/null 2>&1 || fail "loan-service did not come back"
 api="$(address loan-service 8082)/api/v1/applications"

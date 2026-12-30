@@ -1,16 +1,21 @@
 package com.waris.lending.loan.agent;
 
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /** Builds the text sent to the model, and the fingerprint that ties a release to exactly that text. */
-final class Prompt {
+public final class Prompt {
 
     private static final String RULES = """
             You help the staff of a business lender. You never approve, reject, price or promise a loan.
@@ -28,14 +33,14 @@ final class Prompt {
         // Unpredictable, so text inside the data cannot close the block.
         String marker = "DATA-" + UUID.randomUUID();
         return new AiProvider.Request(agent.model(), system(agent), marker + "\n" + data + "\n" + marker,
-                maxOutputTokens);
+                schema(agent.outputType()), maxOutputTokens);
     }
 
     static String fingerprint(Agent<?, ?> agent) {
         return sha256(String.join("\u0000", agent.id().name(), agent.version(), agent.model(), system(agent)));
     }
 
-    static String sha256(String text) {
+    public static String sha256(String text) {
         try {
             return HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
@@ -46,6 +51,28 @@ final class Prompt {
 
     private static String system(Agent<?, ?> agent) {
         return RULES + shape(agent.outputType()) + "\n\n" + agent.instructions();
+    }
+
+    private static Map<String, Object> schema(Type type) {
+        if (type instanceof ParameterizedType list && list.getRawType() == List.class) {
+            return Map.of("type", "array", "items", schema(list.getActualTypeArguments()[0]));
+        }
+        if (type instanceof Class<?> one && one.isRecord()) {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            for (RecordComponent field : one.getRecordComponents()) {
+                fields.put(field.getName(), schema(field.getGenericType()));
+            }
+            return Map.of("type", "object", "properties", fields, "required", List.copyOf(fields.keySet()),
+                    "additionalProperties", false);
+        }
+        if (type instanceof Class<?> one && one.isEnum()) {
+            return Map.of("type", "string", "enum",
+                    Arrays.stream(one.getEnumConstants()).map(value -> ((Enum<?>) value).name()).toList());
+        }
+        if (type == String.class) {
+            return Map.of("type", "string");
+        }
+        throw new IllegalArgumentException("No JSON schema for " + type);
     }
 
     private static String shape(Class<?> type) {

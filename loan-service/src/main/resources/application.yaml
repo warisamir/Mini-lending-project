@@ -34,11 +34,28 @@ spring:
 server:
   port: 8082
 
+# "cloudflare" switches the AI model on. For made-up and public data only: it may leave India.
+lending.ai.provider: ${AI_PROVIDER:none}
+lending.cloudflare:
+  base-url: https://api.cloudflare.com/client/v4
+  account-id: ${CLOUDFLARE_ACCOUNT_ID:}
+  api-token: ${CLOUDFLARE_API_TOKEN:}
+  embedding-model: "@cf/baai/bge-m3"
+  timeout: 30s
+
+# Search over the policy text. Both stores can be rebuilt, and lending works without them.
+lending.knowledge:
+  search-url: ${RUSTICSEARCH_URL:http://localhost:9200}
+  database-url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/b2b_knowledge
+  database-user: b2b_knowledge
+  database-password: ${B2B_KNOWLEDGE_PASSWORD}
+
 # Limits for AI agents. Reaching one sends the work to a person; lending never waits for an agent.
 lending.agents:
   max-input-characters: 24000
   max-output-tokens: 1500
-  daily-tokens: 200000
+  # Cloudflare's free quota ran out after about 165000 tokens on 2026-12-30.
+  daily-tokens: 150000
 
 # PILOT DEFAULTS, not approved by a lender. Change the version whenever a number changes: it is stored with every
 # eligibility check and offer.

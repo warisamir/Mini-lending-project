@@ -45,6 +45,7 @@ public abstract class IntegrationTest {
         registry.add("KAFKA_BOOTSTRAP_SERVERS", KAFKA::getBootstrapServers);
         registry.add("B2B_LENDING_APP_PASSWORD", () -> APP_PASSWORD);
         registry.add("B2B_PAYMENT_APP_PASSWORD", () -> APP_PASSWORD);
+        registry.add("B2B_KNOWLEDGE_PASSWORD", () -> APP_PASSWORD);
         registry.add("OIDC_ISSUER_URI", IDENTITY::issuer);
         registry.add("spring.flyway.enabled", () -> true);
         registry.add("spring.flyway.url", () -> "${spring.datasource.url}");
@@ -60,7 +61,7 @@ public abstract class IntegrationTest {
                 .withEnv("B2B_LENDING_APP_PASSWORD", APP_PASSWORD)
                 .withEnv("B2B_PAYMENT_OWNER_PASSWORD", OWNER_PASSWORD)
                 .withEnv("B2B_PAYMENT_APP_PASSWORD", APP_PASSWORD)
-                .withEnv("B2B_KNOWLEDGE_PASSWORD", UUID.randomUUID().toString())
+                .withEnv("B2B_KNOWLEDGE_PASSWORD", APP_PASSWORD)
                 .withEnv("KEYCLOAK_DB_PASSWORD", UUID.randomUUID().toString());
         Startables.deepStart(KAFKA, container).join();
         try {

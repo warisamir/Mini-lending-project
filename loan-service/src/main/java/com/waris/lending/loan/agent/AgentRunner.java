@@ -127,7 +127,9 @@ public class AgentRunner {
         List<String> citations = output.citations();
         Set<String> sources = agent.sources(input);
         if (citations == null || citations.isEmpty()) {
-            problems.add("cites no source");
+            if (output.hasAnswer()) {
+                problems.add("cites no source");
+            }
         } else if (!sources.containsAll(citations)) {
             problems.add("cites a source it was not given");
         }

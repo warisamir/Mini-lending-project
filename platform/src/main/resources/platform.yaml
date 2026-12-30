@@ -1,5 +1,15 @@
 # Settings every service shares. Each application.yaml imports this file.
 spring:
+  # A job does one thing and exits: it reads no events and starts no timers.
+  profiles:
+    group:
+      migrate: job
+      policy-check: job
+  # More than one timer thread, so a slow job cannot hold up the events.
+  task:
+    scheduling:
+      pool:
+        size: 2
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:

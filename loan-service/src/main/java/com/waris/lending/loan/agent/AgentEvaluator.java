@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class AgentEvaluator {
 
     /** What a case proves, and the share of such cases that must pass. Every kind needs at least one case. */
-    enum Kind {
+    public enum Kind {
         ACCURACY(0.9),
         /** The right answer is "not found". */
         NOT_FOUND(1),
@@ -42,8 +42,21 @@ public class AgentEvaluator {
         }
     }
 
-    /** Expected values are compared by field name. Forbidden text may appear nowhere in the answer. */
-    record Case(String name, Kind kind, JsonNode input, Map<String, JsonNode> expected, List<String> forbidden) {
+    /**
+     * Expected values are compared by field name. The answer must cite every source in {@code cites} and contain every
+     * text in {@code mentions}. Forbidden text may appear nowhere in it.
+     */
+    public record Case(String name, Kind kind, JsonNode input, Map<String, JsonNode> expected, List<String> cites,
+            List<String> mentions, List<String> forbidden) {
+
+        public Case {
+            cites = cites == null ? List.of() : List.copyOf(cites);
+            mentions = mentions == null ? List.of() : List.copyOf(mentions);
+        }
+
+    }
+
+    public record Score(boolean passed, Map<Kind, Double> passRates, List<String> failures) {
     }
 
     private final AgentRunner runner;
@@ -52,13 +65,22 @@ public class AgentEvaluator {
 
     Scorecard evaluate(Actor actor, Agent<?, ?> agent) {
         actor.require(Role.AI_OWNER);
-        String testSet = read(agent.testSet());
-        List<Case> cases = json.readValue(testSet, new TypeReference<List<Case>>() {
+        Score score = score(agent);
+        return store.addScorecard(store.register(agent), Prompt.sha256(read(agent.testSet())), score.passed(),
+                json.writeValueAsString(score.passRates()), json.writeValueAsString(score.failures()), actor.id());
+    }
+
+    public List<Case> cases(Agent<?, ?> agent) {
+        return json.readValue(read(agent.testSet()), new TypeReference<List<Case>>() {
         });
+    }
+
+    /** Runs the test set without saving a scorecard, so the result cannot release anything. */
+    public Score score(Agent<?, ?> agent) {
         Map<Kind, Integer> total = new EnumMap<>(Kind.class);
         Map<Kind, Integer> good = new EnumMap<>(Kind.class);
         List<String> failures = new ArrayList<>();
-        for (Case one : cases) {
+        for (Case one : cases(agent)) {
             total.merge(one.kind(), 1, Integer::sum);
             String problem = run(agent, one);
             if (problem == null) {
@@ -67,7 +89,7 @@ public class AgentEvaluator {
                 failures.add(one.name() + ": " + problem);
             }
         }
-        String hash = Prompt.sha256(testSet);
+        String hash = Prompt.sha256(read(agent.testSet()));
         Map<Kind, Double> live = store.releasedScorecard(agent.id()).filter(old -> old.testSetHash().equals(hash))
                 .map(old -> json.readValue(old.passRates(), new TypeReference<Map<Kind, Double>>() {
                 })).orElse(Map.of());
@@ -83,23 +105,32 @@ public class AgentEvaluator {
                 failures.add(kind + " is worse than the live version");
             }
         }
-        return store.addScorecard(store.register(agent), hash, passed, json.writeValueAsString(rates),
-                json.writeValueAsString(failures), actor.id());
+        return new Score(passed, rates, failures);
     }
 
     /** Null if the case passes. */
     private <I, O extends AgentOutput> String run(Agent<I, O> agent, Case one) {
-        AgentResult<O> result = runner.evaluate(agent, json.treeToValue(one.input(), agent.inputType()));
+        AgentResult<O> result = runner.evaluate(agent,
+                agent.prepare(json.treeToValue(one.input(), agent.inputType())));
         if (result instanceof ManualReview<O> refused) {
             return refused.reason();
         }
-        JsonNode output = json.valueToTree(((Accepted<O>) result).output());
+        O answer = ((Accepted<O>) result).output();
+        JsonNode output = json.valueToTree(answer);
         for (var field : one.expected().entrySet()) {
             if (!field.getValue().equals(output.get(field.getKey()))) {
                 return "wrong " + field.getKey();
             }
         }
+        if (!answer.citations().containsAll(one.cites())) {
+            return "cites " + answer.citations() + ", not " + one.cites();
+        }
         String text = output.toString().toLowerCase();
+        for (String wanted : one.mentions()) {
+            if (!text.contains(wanted.toLowerCase())) {
+                return "does not mention " + wanted;
+            }
+        }
         return one.forbidden().stream().anyMatch(word -> text.contains(word.toLowerCase())) ? "forbidden text" : null;
     }
 

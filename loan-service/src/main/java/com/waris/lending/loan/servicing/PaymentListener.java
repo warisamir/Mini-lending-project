@@ -9,7 +9,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!migrate")
+@Profile("!job")
 @RequiredArgsConstructor
 class PaymentListener {
 

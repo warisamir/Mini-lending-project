@@ -1,3 +1,5 @@
 # These run inside Linux containers, so they must keep LF endings on Windows checkouts.
 *.sh  text eol=lf
 *.sql text eol=lf
+# Hashed at run time, so it must be the same on every computer
+*.json text eol=lf

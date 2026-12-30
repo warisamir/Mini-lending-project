@@ -294,4 +294,23 @@ Format:
 | Record | Every call: version, input hash, masked output, problems, tokens and time. Append-only |
 
 - Limits of this: names and addresses are not masked, so real borrower data still needs an India-hosted model. Masking matches known number formats only. Passing hidden-order cases lowers the risk of such attacks but does not remove it, which is why agents have no tools and a person decides.
-- Status: active. No real model is connected yet.
+- Status: active. A real model is connected since D-037.
+
+## D-037: Policy search and agent A6
+- Date: 2026-12-30
+- Decision: Staff ask at `POST /api/v1/policy/questions`. RustSearch finds clauses by words and pgvector by meaning, the two lists are merged by rank, and the best 8 clauses go to the model. Without a released agent, a working model or a usable answer, staff get the clauses alone.
+- Text: 40 short clauses in `clauses.json`: our policy, with its numbers taken from `lending.policy`, and paraphrases of the RBI Digital Lending Directions, 2025. A lawyer has not checked the paraphrases.
+- Safety: search stores return only ids, so a changed store cannot change what the policy says. An answer may state only numbers found in its cited clauses or in the question. Any change to a clause or policy number makes a new agent version that must be evaluated and approved again.
+- Models: Cloudflare `@cf/baai/bge-m3` for search and `@cf/meta/llama-3.3-70b-instruct-fp8-fast` for answers. The model writes its reason before its verdict; without that it failed the evaluation.
+- Results on 2026-12-30:
+
+| Check | Result |
+|---|---|
+| Search, 51 questions that have a clause | 100% (words alone 88%) |
+| Answers, 52 questions, 6 clauses | Passed: accuracy 97%, "not found" 100%, hidden orders 100%. The one failure was a timeout |
+| 12 new questions, asked once after the prompt was final, 6 clauses | 10 right: one wrongly "not found", one citing a weaker clause. No false rule stated |
+| Answers, all 64 questions, 8 clauses (the current version) | Not measured: the free Cloudflare quota ran out |
+
+- Repeat: `docker compose run --rm loan-service --spring.profiles.active=policy-check`. It uses nearly half of a day's quota and releases nothing.
+- Open: a full check of the current version, then evaluation and approval by the AI owner. An evaluation is one request that takes about four minutes.
+- Status: active, agent not released

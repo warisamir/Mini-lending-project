@@ -16,7 +16,7 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration(proxyBeanMethods = false)
-@Profile("!migrate")
+@Profile("!job")
 @EnableScheduling
 class MessagingConfig {
 

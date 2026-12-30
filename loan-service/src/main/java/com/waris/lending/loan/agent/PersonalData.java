@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Finds Indian identity and contact numbers, so that they never reach a model or come back from one. */
-final class PersonalData {
+public final class PersonalData {
 
     private static final Map<String, Pattern> PATTERNS = new LinkedHashMap<>();
 
@@ -21,7 +21,7 @@ final class PersonalData {
     private PersonalData() {
     }
 
-    static String mask(String text) {
+    public static String mask(String text) {
         String masked = text;
         for (var entry : PATTERNS.entrySet()) {
             masked = entry.getValue().matcher(masked).replaceAll(entry.getKey());

@@ -209,7 +209,7 @@ class AgentGuardrailsTest extends IntegrationTest {
         assertThat(post(owner, path + "/approvals", approval).status()).isEqualTo(204);
         assertThat(get(owner, "/api/v1/agents").<List<Object>>read("$[?(@.agent=='CASH_FLOW')].blocked"))
                 .containsOnlyNulls();
-        assertThat(post(owner, "/api/v1/agents/POLICY/evaluations", null).status()).isEqualTo(404);
+        assertThat(post(owner, "/api/v1/agents/SERVICING/evaluations", null).status()).isEqualTo(404);
     }
 
     @ParameterizedTest

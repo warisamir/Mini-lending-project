@@ -233,6 +233,13 @@ services:
       OIDC_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/lending
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/lending/protocol/openid-connect/certs
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      B2B_KNOWLEDGE_PASSWORD: ${B2B_KNOWLEDGE_PASSWORD:?set it in .env, see .env.example}
+      RUSTICSEARCH_URL: http://rusticsearch:9200
+      # Without a Cloudflare token there is no AI model, and staff do the work by hand.
+      AI_PROVIDER: ${CLOUDFLARE_API_TOKEN:+cloudflare}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+    networks: [default, search]
     ports:
       - "127.0.0.1:8082:8082"
     healthcheck:
@@ -245,6 +252,9 @@ services:
     depends_on:
       loan-migrate:
         condition: service_completed_successfully
+      # Started, not healthy: lending does not need it
+      rusticsearch:
+        condition: service_started
       keycloak:
         condition: service_healthy
       kafka:

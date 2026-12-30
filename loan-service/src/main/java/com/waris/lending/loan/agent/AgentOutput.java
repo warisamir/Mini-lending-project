@@ -8,4 +8,9 @@ public interface AgentOutput {
     /** Ids of the sources used. Each must be one that the agent was given. */
     List<String> citations();
 
+    /** False if the agent says that it found nothing. Only then may it cite no source. */
+    default boolean hasAnswer() {
+        return true;
+    }
+
 }

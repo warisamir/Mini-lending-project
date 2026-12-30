@@ -1,6 +1,6 @@
 # B2B Lending (India): Agent Definitions
 
-Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-7 are done; no agent is built yet. Extends [system-design.md](system-design.md).
+Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-8 are done. A6 is built but not released. Extends [system-design.md](system-design.md).
 
 ## 1. Scope
 
@@ -106,7 +106,8 @@ flowchart LR
 | RustSearch | Business names, policy text, documents (BM25, fuzzy, filters) | No, rebuildable |
 
 RustSearch has no vector search, so it does keyword and fuzzy matching and pgvector does meaning. A6 merges both result
-lists with reciprocal rank fusion. The two indexes are filled from the outbox.
+lists with reciprocal rank fusion. The policy index is built from the
+clauses in the application and repairs itself every five minutes. The stores return only clause ids.
 
 **If RustSearch is down,** name lookup falls back to Postgres and policy search to pgvector alone. Lending never waits for it.
 
@@ -178,7 +179,7 @@ Each step is finished only when its check passes.
 | 5 | Rules, pricing, APR, KFS, schedule, ledger | Done 2026-12-30: balance enforced by the database; APR matches RBI's illustration |
 | 6 | `payment-service` rebuild from existing design | Done 2026-12-30: 16 simultaneous requests with one key pay once |
 | 7 | Agent registry, run records, release gate, A11 | Done 2026-12-30: a version that obeys orders hidden in a document is blocked, in code and by the database (D-036) |
-| 8 | Policy index and A6 | Recall and citation accuracy on a fixed question set |
+| 8 | Policy index and A6 | Built 2026-12-30: search finds the right clause for all 51 questions that have one. The final version still needs its full answer check (D-037) |
 | 9 | A2, then A7 | Field accuracy on labelled synthetic documents |
 | 10 | A12 | Finds planted problems: unapproved version, missing citation, drift |
 | 11 | A3, A4, A5 | Each passes its own test set |

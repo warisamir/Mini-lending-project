@@ -21,6 +21,11 @@ public interface Agent<I, O extends AgentOutput> {
 
     Class<O> outputType();
 
+    /** Completes a test case the way real work is prepared, for example with a search. */
+    default I prepare(I input) {
+        return input;
+    }
+
     /** Ids of the sources in this input, the only ones the agent may cite. */
     Set<String> sources(I input);
 
