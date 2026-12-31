@@ -1,0 +1,3 @@
+test.database-owner: b2b_lending_owner
+# Tests that need search start their own. Never use one that happens to run on this computer.
+lending.knowledge.search-url: http://localhost:1

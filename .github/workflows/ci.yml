@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: No secrets in the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs --scanners secret --offline-scan --exit-code 1 --no-progress /src
+
+  image:
+    name: No fixable vulnerabilities in ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [loan-service, payment-service, web]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t service --build-arg SERVICE=${{ matrix.service }} ${{ matrix.service == 'web' && 'web' || '.' }}
+      - run: docker save service -o image.tar
+      - run: >
+          docker run --rm -v "$PWD:/src:ro" aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --input /src/image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress
+
+  services:
+    name: Service tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - run: mvn -B -T 3 test
+
+  website:
+    name: Website tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: bash scripts/web-test.sh
+
+  containers:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [infra-test, e2e-test]
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/build-images.sh
+        if: matrix.suite == 'e2e-test'
+      - run: bash scripts/${{ matrix.suite }}.sh

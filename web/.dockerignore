@@ -1,0 +1,10 @@
+# Only what the build needs
+*
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!nginx.conf.template
+!public
+!src

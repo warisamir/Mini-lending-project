@@ -25,3 +25,10 @@ replay_pid*
 
 # Local environment secrets
 .env
+
+# Build output
+target/
+node_modules/
+web/dist/
+web/dist-demo/
+.vercel/

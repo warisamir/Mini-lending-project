@@ -1,0 +1,9 @@
+# Only what the build needs. Keeps .env and everything else out of the build context.
+*
+!pom.xml
+!platform/pom.xml
+!platform/src
+!loan-service/pom.xml
+!loan-service/src
+!payment-service/pom.xml
+!payment-service/src

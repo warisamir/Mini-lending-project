@@ -2,49 +2,35 @@ spring:
   application:
     name: payment-service
   config:
-    import: optional:file:./.env[.properties]
+    import: classpath:platform.yaml
 
+  # The app user can read and add rows. It can change only what a migration grants.
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/${POSTGRES_DB:lending}
-    username: ${POSTGRES_USER:lending_user}
-    password: ${POSTGRES_PASSWORD}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/b2b_payment
+    username: b2b_payment_app
+    password: ${B2B_PAYMENT_APP_PASSWORD}
     hikari:
       pool-name: payment-pool
       maximum-pool-size: 10
-      minimum-idle: 5
       connection-timeout: 3000
-      max-lifetime: 1800000
       data-source-properties:
         options: "-c statement_timeout=5000"
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
-  flyway:
-    enabled: true
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+          audiences: payment-service
 
 server:
   port: 8081
-  shutdown: graceful
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,prometheus
-  endpoint:
-    health:
-      probes:
-        enabled: true
 
 payment:
   gateway:
-    # simulated = approve everything (dev only). Set to a real provider adapter in production.
-    mode: ${PAYMENT_GATEWAY_MODE:simulated}
-  processing:
-    stale-after: PT5M
-    sweep-interval: PT1M
+    # Required, with no default: "simulated" moves no real money and must be chosen on purpose.
+    mode: ${PAYMENT_GATEWAY_MODE}
+  recovery:
+    interval: 1m
+    # Longer than any provider timeout, so a payment still being sent is not mistaken for a crashed one.
+    stale-after: 5m

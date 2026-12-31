@@ -1,0 +1,4 @@
+# Measures the policy agent, prints the result and exits. See PolicyCheck.
+spring:
+  main:
+    web-application-type: none

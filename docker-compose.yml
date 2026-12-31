@@ -9,7 +9,8 @@
 
 services:
   postgres:
-    image: postgres:18
+    # PostgreSQL 18 with the pgvector extension. Reads the same data volume as postgres:18.
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     container_name: lending-postgres
     restart: unless-stopped
     # Cap resources so the database cannot overload the laptop
@@ -27,11 +28,60 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      # Over TCP: first-time setup runs a temporary server that answers only on the socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 30s
+      start_interval: 1s
+
+  # One-shot job: creates the B2B databases and users, then exits. Runs again on every "up".
+  db-bootstrap:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    container_name: lending-db-bootstrap
+    restart: "no"
+    user: postgres
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["bash", "/bootstrap/bootstrap.sh"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      B2B_LENDING_OWNER_PASSWORD: ${B2B_LENDING_OWNER_PASSWORD:?set it in .env, see .env.example}
+      B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
+      B2B_PAYMENT_OWNER_PASSWORD: ${B2B_PAYMENT_OWNER_PASSWORD:?set it in .env, see .env.example}
+      B2B_PAYMENT_APP_PASSWORD: ${B2B_PAYMENT_APP_PASSWORD:?set it in .env, see .env.example}
+      B2B_KNOWLEDGE_PASSWORD: ${B2B_KNOWLEDGE_PASSWORD:?set it in .env, see .env.example}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set it in .env, see .env.example}
+    volumes:
+      - ./infra/postgres:/bootstrap:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Keyword and fuzzy search. No authentication yet, so it has no published port and its own network:
+  # only services that join "search" can reach it.
+  rusticsearch:
+    image: rockhardy/rusticsearch:0.1.0@sha256:5be00ecb63f78ed7e52548ef6f8dc8553fc8d0e4c973841261b6c06369308d44
+    container_name: lending-rusticsearch
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Time to flush all indices on "docker compose stop"
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    networks: [search]
+    volumes:
+      - rusticsearch_data:/var/lib/rustsearch
 
   redis:
     image: redis:8.8
@@ -57,7 +107,7 @@ services:
       start_period: 10s
 
   kafka:
-    image: apache/kafka:4.3.1
+    image: apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
     container_name: lending-kafka
     restart: unless-stopped
     ports:
@@ -88,6 +138,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 40s
+      start_interval: 2s
 
   kafka-ui:
     image: kafbat/kafka-ui:latest
@@ -102,10 +153,148 @@ services:
       kafka:
         condition: service_healthy
 
+  # Login server. The realm file is imported once, on first start; later changes are made in the admin console.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.0@sha256:27b3230fbabb8c9ff3c66c864cf09dcd8a41aca82e5100679d109ef0eeb05741
+    container_name: lending-keycloak
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set it in .env, see .env.example}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set it in .env, see .env.example}
+      # Local use only: plain HTTP on this laptop. Set an https address and a TLS proxy before any real user signs in.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+      start_interval: 2s
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+
+  # One-shot job: applies the loan tables as the owner, then exits.
+  loan-migrate:
+    build:
+      context: .
+      args: { SERVICE: loan-service }
+    image: lending-loan-service:local
+    container_name: lending-loan-migrate
+    restart: "no"
+    command: ["--spring.profiles.active=migrate"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
+      B2B_LENDING_OWNER_PASSWORD: ${B2B_LENDING_OWNER_PASSWORD:?set it in .env, see .env.example}
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+
+  loan-service:
+    image: lending-loan-service:local
+    container_name: lending-loan-service
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      B2B_LENDING_APP_PASSWORD: ${B2B_LENDING_APP_PASSWORD:?set it in .env, see .env.example}
+      # Tokens name the public address. Signing keys are fetched over the Docker network.
+      OIDC_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/lending
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/lending/protocol/openid-connect/certs
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      B2B_KNOWLEDGE_PASSWORD: ${B2B_KNOWLEDGE_PASSWORD:?set it in .env, see .env.example}
+      # Leaves memory for the separate processes that open uploaded documents
+      JAVA_TOOL_OPTIONS: "-Duser.timezone=UTC -XX:MaxRAMPercentage=50.0"
+      # Without it, document uploads are refused and lending goes on
+      DOCUMENT_KEY: ${DOCUMENT_KEY:-}
+      RUSTICSEARCH_URL: http://rusticsearch:9200
+      # Without a Cloudflare token there is no AI model, and staff do the work by hand.
+      AI_PROVIDER: ${CLOUDFLARE_API_TOKEN:+cloudflare}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+    networks: [default, search]
+    ports:
+      - "127.0.0.1:8082:8082"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+      start_interval: 2s
+    depends_on:
+      loan-migrate:
+        condition: service_completed_successfully
+      # Started, not healthy: lending does not need it
+      rusticsearch:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # One-shot job: applies the payment tables as the owner, then exits.
+  payment-migrate:
+    build:
+      context: .
+      args: { SERVICE: payment-service }
+    image: lending-payment-service:local
+    container_name: lending-payment-migrate
+    restart: "no"
+    command: ["--spring.profiles.active=migrate"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      B2B_PAYMENT_APP_PASSWORD: ${B2B_PAYMENT_APP_PASSWORD:?set it in .env, see .env.example}
+      PAYMENT_GATEWAY_MODE: ${PAYMENT_GATEWAY_MODE:-simulated}
+      B2B_PAYMENT_OWNER_PASSWORD: ${B2B_PAYMENT_OWNER_PASSWORD:?set it in .env, see .env.example}
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+
   payment-service:
-    build: ./payment-service
+    image: lending-payment-service:local
     container_name: lending-payment-service
-    restart: on-failure:5
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     deploy:
       resources:
         limits:
@@ -113,17 +302,69 @@ services:
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      B2B_PAYMENT_APP_PASSWORD: ${B2B_PAYMENT_APP_PASSWORD:?set it in .env, see .env.example}
+      # Tokens name the public address. Signing keys are fetched over the Docker network.
+      OIDC_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}/realms/lending
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/lending/protocol/openid-connect/certs
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # simulated: approves everything and moves no money
       PAYMENT_GATEWAY_MODE: ${PAYMENT_GATEWAY_MODE:-simulated}
     ports:
       - "127.0.0.1:8081:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+      start_interval: 2s
     depends_on:
-      postgres:
+      payment-migrate:
+        condition: service_completed_successfully
+      keycloak:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # The website. It also passes /api on to the services, so the browser talks to one address only.
+  web:
+    build: ./web
+    image: lending-web:local
+    container_name: lending-web
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp", "/etc/nginx/conf.d:uid=101,gid=101"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    environment:
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+    ports:
+      - "127.0.0.1:3000:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+    # Started, not healthy: the site can say what is wrong while a service is down
+    depends_on:
+      loan-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
 
 volumes:
   postgres_data:
   redis_data:
   kafka_data:
+  rusticsearch_data:
+
+networks:
+  # internal: no route to the internet
+  search:
+    internal: true

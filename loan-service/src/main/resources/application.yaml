@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: loan-service
+  config:
+    import: classpath:platform.yaml
+
+  # The app user can read and add rows. It can change only what a migration grants.
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/b2b_lending
+    username: b2b_lending_app
+    password: ${B2B_LENDING_APP_PASSWORD}
+    hikari:
+      pool-name: loan-pool
+      maximum-pool-size: 10
+      connection-timeout: 3000
+      data-source-properties:
+        options: "-c statement_timeout=5000"
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  # Uploads stay in memory, so an unencrypted copy never reaches the disk.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 6MB
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI}
+          audiences: loan-service
+
+server:
+  port: 8082
+
+# Encrypts uploaded documents: 64 hexadecimal digits. Without it, uploads are refused and lending goes on. If it is
+# lost, the documents cannot be read again.
+lending.documents.key: ${DOCUMENT_KEY:}
+
+# "cloudflare" switches the AI model on. For made-up and public data only: it may leave India.
+lending.ai.provider: ${AI_PROVIDER:none}
+lending.cloudflare:
+  base-url: https://api.cloudflare.com/client/v4
+  account-id: ${CLOUDFLARE_ACCOUNT_ID:}
+  api-token: ${CLOUDFLARE_API_TOKEN:}
+  embedding-model: "@cf/baai/bge-m3"
+  timeout: 30s
+
+# Search over the policy text. Both stores can be rebuilt, and lending works without them.
+lending.knowledge:
+  search-url: ${RUSTICSEARCH_URL:http://localhost:9200}
+  database-url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5435}/b2b_knowledge
+  database-user: b2b_knowledge
+  database-password: ${B2B_KNOWLEDGE_PASSWORD}
+
+# Limits for AI agents. Reaching one sends the work to a person; lending never waits for an agent.
+lending.agents:
+  max-input-characters: 24000
+  max-output-tokens: 1500
+  # Cloudflare's free quota ran out after about 165000 tokens on 2026-12-30.
+  daily-tokens: 150000
+
+# PILOT DEFAULTS, not approved by a lender. Change the version whenever a number changes: it is stored with every
+# eligibility check and offer.
+lending:
+  policy:
+    version: pilot-draft-1
+    product-name: Working capital loan
+    min-amount: 50000
+    max-amount: 1000000
+    min-tenor-months: 3
+    max-tenor-months: 24
+    min-months-in-business: 24
+    min-annual-turnover: 1000000
+    # A working-capital loan may not exceed this share of a year's turnover.
+    max-percent-of-turnover: 20
+    annual-rate: 18.00
+    processing-fee-percent: 2.00
+    fee-tax-percent: 18.00
+    cooling-off-days: 3
+    offer-valid-days: 7
+    # Must name a real officer before any real borrower sees an offer.
+    grievance-contact: Not appointed yet

@@ -1,0 +1,35 @@
+# Test-only changes: no fixed names, and random ports, so tests never touch the real containers or each other.
+services:
+  postgres:
+    container_name: !reset null
+    restart: "no"
+    ports: !reset []
+  db-bootstrap:
+    container_name: !reset null
+  rusticsearch:
+    container_name: !reset null
+    restart: "no"
+  keycloak:
+    container_name: !reset null
+    restart: "no"
+    ports: !override ["127.0.0.1::8080"]
+  loan-migrate:
+    container_name: !reset null
+  loan-service:
+    container_name: !reset null
+    restart: "no"
+    ports: !override ["127.0.0.1::8082"]
+  kafka:
+    container_name: !reset null
+    restart: "no"
+    ports: !reset []
+  payment-migrate:
+    container_name: !reset null
+  payment-service:
+    container_name: !reset null
+    restart: "no"
+    ports: !override ["127.0.0.1::8081"]
+  web:
+    container_name: !reset null
+    restart: "no"
+    ports: !override ["127.0.0.1:${WEB_PORT:-}:8080"]
