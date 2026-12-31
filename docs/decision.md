@@ -322,7 +322,33 @@ Format:
 - Storage: file and text are encrypted with AES-256-GCM under `DOCUMENT_KEY`, tied to the document id, and stored in PostgreSQL. Values read from a document are stored unencrypted, like the application itself. Without the key, uploads answer 503 and lending goes on. If the key is lost, the documents are lost: keep a copy apart from the database backup. Each row names its key, but changing the key is not built yet.
 - Consent: uploading needs `APPLICATION_PROCESSING`; both agents need `AI_DOCUMENT_ANALYSIS`, checked at each run.
 - A2 copies each value with its page and a quote. Java refuses the answer unless the quote is on that page and the value is in the quote, and Java, not the model, turns it into a date or amount. This replaces a confidence number given by the model, which proves nothing. It cannot catch a value taken from the wrong line; for bank statements Java also checks that the figures add up. PAN and GSTIN are masked and never extracted (D-025).
-- A7 gets facts, not documents. Java does every comparison: rules, missing documents, names, declared turnover against GST and bank credits. Business names are left out, except where the applicant writes one in the purpose. A memo is refused if it leaves out a concern, praises one, uses a number that is not in the cited facts, or hints at a decision. Analysts always get the facts, even without a memo.
+- A7 gets facts, not documents. Java does every comparison: rules, missing documents, names, declared turnover against GST and bank credits. Business names and the purpose are left out. A memo is refused if it leaves out a concern, praises one, gives a strength without a good fact, uses a number that is not in the cited facts, or hints at a decision. Analysts always get the facts, even without a memo.
 - Pilot default, to be approved: a declared turnover more than 20% above what a document shows is a concern.
 - Measure: `docker compose run --rm loan-service --spring.profiles.active=agent-check --agent=DOCUMENT --agent=CREDIT_MEMO`. It releases nothing.
-- Status: active, agents not released. Their accuracy with the real model is not measured: the free Cloudflare quota of 2026-12-30 was used up.
+- Results with the real model on 2026-12-31. The test sets are small, so one case is 8 to 17 points:
+
+| Agent version | Accuracy | Not found | Hidden orders | Result |
+|---|---|---|---|---|
+| A2, 1 | 0% | 25% | 0% | Failed: every answer was empty |
+| A2, 2 | 92% | 100% | 100% | Passed |
+| A2, 3 | 83% | 100% | 100% | Failed: did not know "total deposits"; empty extra entries broke a limit |
+| A2, 4 (current) | - | - | - | Not measured: Cloudflare refused further calls |
+| A7, 1 | 83% | 100% | 33% | Failed: followed an order in the purpose |
+| A7, 2 | 100% | 50% | 100% | Failed: made up a strength |
+| A7, 3 | 83% | 100% | 100% | Failed: used the declared turnover, which was not in the fact it cited |
+| A7, 4 (current) | - | - | - | Not measured: Cloudflare refused further calls |
+
+- Learned: A2 must first write notes and then answer for every value, with an empty text for a missing one. A7 no longer gets the purpose, the only text written by the applicant; staff still see it. Java marks each fact as good, plain or a concern, and a strength needs a good fact.
+- Open: measure version 4 of both, and A2 also on new documents that the prompt was not tuned on.
+- Status: active, agents not released
+
+## D-039: Governance agent A12
+- Date: 2026-12-31
+- Decision: A12 is plain code, not a model. Everything it looks for can be counted, and text in a record cannot talk code out of a finding.
+- When: once a day by itself, and on request of the AI owner at `POST /api/v1/governance/reports`; `GET .../latest` shows the newest report. A report covers the last seven days, or everything since the last report if that is longer. Reports are append-only.
+- It finds: live runs of a version that was not released at that moment, runs while the agent was switched off, accepted answers without a citation, more unusable answers or failed calls than before, a changed share of "found nothing" answers, slower answers, many proposals returned by the second person after an AI memo, and evaluations older than 90 days.
+- "Found nothing" is compared because the first real test of A2 returned an empty but valid answer for every document. No check on a single answer can see that.
+- It has no way to change an agent. Each finding names the runs and what a person should do.
+- Pilot defaults, to be reviewed with real runs: compare with the 30 days before, at least 20 runs on both sides, a change of 10 percentage points, twice as slow and by at least a second, 30% returned.
+- Limits: answers of older agent versions are counted but not read again. Findings appear in the log and the API only; there is no email or screen yet (step 13).
+- Status: active

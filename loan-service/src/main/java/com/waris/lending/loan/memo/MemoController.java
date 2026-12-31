@@ -71,7 +71,7 @@ class MemoController {
         var check = eligibility.latest(applicationId)
                 .orElseThrow(() -> DomainException.conflict("Eligibility has not been checked yet"));
         List<Fact> facts = FactFinder.find(application, check, documents.documents(applicationId));
-        var result = runner.run(agent, new MemoAgent.Input(facts), applicationId);
+        var result = runner.run(agent, agent.prepare(new MemoAgent.Input(facts)), applicationId);
         if (result instanceof ManualReview<MemoAgent.Output> refused) {
             return new MemoView(Status.FACTS_ONLY, refused.reason(), null, facts, null);
         }

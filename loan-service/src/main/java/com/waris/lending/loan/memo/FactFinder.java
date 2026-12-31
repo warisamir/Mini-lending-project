@@ -14,6 +14,7 @@ import com.waris.lending.loan.document.DocumentKind;
 import com.waris.lending.loan.document.DocumentReading;
 import com.waris.lending.loan.document.DocumentService.Uploaded;
 import com.waris.lending.loan.document.FieldName;
+import com.waris.lending.loan.memo.Fact.Kind;
 import com.waris.lending.loan.policy.EligibilityCheck;
 import com.waris.lending.loan.policy.EligibilityRule;
 import com.waris.lending.loan.shared.Rupees;
@@ -26,6 +27,8 @@ final class FactFinder {
 
     /** PILOT DEFAULT: a declared turnover may be this much above what a document shows before it is a concern. */
     private static final BigDecimal TOLERANCE_PERCENT = new BigDecimal(20);
+    /** The only fact that holds text written by the applicant. */
+    static final String PURPOSE = "purpose";
     private static final BigDecimal HUNDRED = new BigDecimal(100);
     private static final BigDecimal DAYS_IN_YEAR = new BigDecimal(365);
 
@@ -49,7 +52,7 @@ final class FactFinder {
     private void application() {
         fact("loan", "The applicant asks for " + Rupees.format(application.getRequestedAmount()) + " for "
                 + application.getTenorMonths() + " months.");
-        fact("purpose", "Purpose, in the applicant's words: " + application.getPurpose());
+        fact(PURPOSE, "Purpose, in the applicant's words: " + application.getPurpose());
         fact("business", "The type of business is " + words(application.getBusinessType())
                 + ". It says that it has operated since " + application.getOperatingSince() + ".");
         fact("declared-turnover",
@@ -62,7 +65,7 @@ final class FactFinder {
 
     private void rules(EligibilityCheck check) {
         if (check.isEligible()) {
-            fact("policy-rules", "The application meets all " + EligibilityRule.values().length + " policy rules.");
+            good("policy-rules", "The application meets all " + EligibilityRule.values().length + " policy rules.");
         }
         for (EligibilityRule rule : check.getFailedRules()) {
             concern("rule-" + slug(rule), "The application breaks a policy rule: " + words(rule) + ".");
@@ -107,15 +110,16 @@ final class FactFinder {
         reading.amount(FieldName.CLOSING_BALANCE).ifPresent(balance -> add(new Fact(id + "-closing-balance",
                 (balance.signum() < 0 ? "The bank account is overdrawn at the end of the statement: "
                         : "Closing balance of the bank statement: ") + Rupees.format(balance.abs()) + ".",
-                balance.signum() < 0)));
+                balance.signum() < 0 ? Kind.CONCERN : Kind.PLAIN)));
         if (start.isPresent() && end.isPresent() && !start.get().isAfter(end.get())) {
             long days = ChronoUnit.DAYS.between(start.get(), end.get()) + 1;
             fact(id + "-period", "The bank statement covers " + days + " days, from " + start.get() + " to "
                     + end.get() + ".");
             credits.ifPresent(total -> {
                 BigDecimal yearly = total.multiply(DAYS_IN_YEAR).divide(new BigDecimal(days), 0, RoundingMode.HALF_UP);
-                turnover(id + "-credits", "Money paid into the bank account was " + Rupees.format(total)
-                        + ", which is about " + Rupees.format(yearly.setScale(-3, RoundingMode.HALF_UP)) + " for a full year", yearly);
+                turnover(id + "-credits", "Money paid into the bank account in " + days + " days was "
+                        + Rupees.format(total) + ", which is about "
+                        + Rupees.format(yearly.setScale(-3, RoundingMode.HALF_UP)) + " for a full year", yearly);
             });
         }
     }
@@ -133,31 +137,40 @@ final class FactFinder {
         reading.date(FieldName.REGISTRATION_DATE).ifPresent(date -> {
             boolean later = date.isAfter(application.getOperatingSince());
             add(new Fact(id + "-date", "The business was registered on " + date
-                    + (later ? ", which is after the start date that the applicant gave." : "."), later));
+                    + (later ? ", which is after the start date that the applicant gave."
+                            : ", not after the start date that the applicant gave."),
+                    later ? Kind.CONCERN : Kind.GOOD));
         });
     }
 
     private void turnover(String id, String text, BigDecimal shown) {
         BigDecimal limit = shown.multiply(HUNDRED.add(TOLERANCE_PERCENT)).divide(HUNDRED);
         boolean tooLow = application.getAnnualTurnover().compareTo(limit) > 0;
-        add(new Fact(id, text + (tooLow ? ". The declared turnover is more than " + TOLERANCE_PERCENT + "% above that."
-                : ". This supports the declared turnover."), tooLow));
+        String declared = "the declared turnover of " + Rupees.format(application.getAnnualTurnover());
+        add(new Fact(id, text + (tooLow ? ". That is a concern: " + declared + " is more than " + TOLERANCE_PERCENT
+                + "% above it." : ". This supports " + declared + "."),
+                tooLow ? Kind.CONCERN : Kind.GOOD));
     }
 
     private void name(String id, DocumentReading reading, FieldName field) {
         reading.text(field).ifPresent(name -> {
             boolean same = normal(name).equals(normal(application.getBusinessName()));
             add(new Fact(id + "-name", "The name on the " + words(reading.kind())
-                    + (same ? " matches the application." : " is not the business name in the application."), !same));
+                    + (same ? " matches the application." : " is not the business name in the application."),
+                    same ? Kind.GOOD : Kind.CONCERN));
         });
     }
 
     private void fact(String id, String text) {
-        add(new Fact(id, text, false));
+        add(new Fact(id, text, Kind.PLAIN));
+    }
+
+    private void good(String id, String text) {
+        add(new Fact(id, text, Kind.GOOD));
     }
 
     private void concern(String id, String text) {
-        add(new Fact(id, text, true));
+        add(new Fact(id, text, Kind.CONCERN));
     }
 
     private void add(Fact fact) {

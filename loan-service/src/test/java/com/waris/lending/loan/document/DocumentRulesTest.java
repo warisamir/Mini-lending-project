@@ -3,8 +3,11 @@ package com.waris.lending.loan.document;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -47,12 +50,33 @@ class DocumentRulesTest {
     void aValueMustStandInTheDocument(FieldName name, String page, String quote, String value, String problem) {
         var input = agent.prepare(DocumentAgent.Input.of(DocumentKind.BANK_STATEMENT,
                 List.of("Opening Balance : 100.00\nClosing   Balance : 900.00", "Page two")));
-        var output = new DocumentAgent.Output(List.of(new DocumentAgent.Found(name, page, quote, value)));
-        String problems = String.join("; ", agent.problems(input, output));
+        List<DocumentAgent.Found> found = new ArrayList<>(List.of(new DocumentAgent.Found(name, page, quote, value)));
+        DocumentKind.BANK_STATEMENT.fields().stream().filter(other -> other != name)
+                .forEach(other -> found.add(new DocumentAgent.Found(other, "", "", "")));
+        String problems = String.join("; ", agent.problems(input, new DocumentAgent.Output("notes", found)));
         if (problem == null) {
             assertThat(problems).isEmpty();
         } else {
             assertThat(problems).contains(problem);
+        }
+    }
+
+    @Test
+    void theAgentMustAnswerForEveryValue() {
+        var input = agent.prepare(DocumentAgent.Input.of(DocumentKind.REGISTRATION_CERTIFICATE, List.of("text")));
+        assertThat(agent.problems(input, new DocumentAgent.Output("notes", List.of())))
+                .containsExactly("BUSINESS_NAME is left out", "REGISTRATION_DATE is left out");
+    }
+
+    @Test
+    void anEmptyEntryForAnotherValueDoesNoHarm() {
+        var input = agent.prepare(DocumentAgent.Input.of(DocumentKind.REGISTRATION_CERTIFICATE, List.of("text")));
+        List<DocumentAgent.Found> all = Stream.of(FieldName.values())
+                .map(name -> new DocumentAgent.Found(name, "", "", "")).toList();
+        var output = new DocumentAgent.Output("notes", all);
+        assertThat(agent.problems(input, output)).isEmpty();
+        try (var validators = Validation.buildDefaultValidatorFactory()) {
+            assertThat(validators.getValidator().validate(output)).isEmpty();
         }
     }
 

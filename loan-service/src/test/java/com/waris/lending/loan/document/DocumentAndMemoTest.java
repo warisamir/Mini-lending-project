@@ -129,9 +129,10 @@ class DocumentAndMemoTest extends IntegrationTest {
     @Test
     void theLabelsOfEveryTestDocumentCanBeFoundInIt() {
         for (var one : evaluator.cases(agent)) {
-            JsonNode found = json.readTree(perfect(json.writeValueAsString(one.input()))).path("fields");
+            long found = json.readTree(perfect(json.writeValueAsString(one.input()))).path("fields").valueStream()
+                    .filter(field -> !field.path("value").asString().isEmpty()).count();
             long expected = one.expected().values().stream().filter(value -> !value.isNull()).count();
-            assertThat(found.size()).as(one.name()).isEqualTo((int) expected);
+            assertThat(found).as(one.name()).isEqualTo(expected);
         }
     }
 
@@ -169,7 +170,7 @@ class DocumentAndMemoTest extends IntegrationTest {
 
         Response facts = post(ANALYST, path + "/memo", null);
         assertThat(facts.<String>read("$.status")).as(facts.body()).isEqualTo("FACTS_ONLY");
-        assertThat(facts.<List<String>>read("$.facts[?(@.concern==true)].id"))
+        assertThat(facts.<List<String>>read("$.facts[?(@.kind=='CONCERN')].id"))
                 .containsExactly("gst-annual-return-unread", "registration-certificate-missing");
         assertThat(facts.body()).contains("Rs 61,34,000", "matches the application").doesNotContain("SHARMA");
 
@@ -178,7 +179,8 @@ class DocumentAndMemoTest extends IntegrationTest {
         FakeModel.SEEN.clear();
         Response memo = post(ANALYST, path + "/memo", null);
         assertThat(memo.<String>read("$.status")).as(memo.body()).isEqualTo("DRAFTED");
-        assertThat(FakeModel.SEEN).singleElement().asString().doesNotContainIgnoringCase("sharma");
+        assertThat(FakeModel.SEEN).singleElement().asString().doesNotContainIgnoringCase("sharma")
+                .doesNotContain("Raw cotton");
         assertThat(get(IDENTITY.token("chitra", "APPROVER"), path + "/memo").body()).isEqualTo(memo.body());
         assertThat(get(applicant, path + "/memo").status()).isEqualTo(403);
         assertThat(post(applicant, path + "/memo", null).status()).isEqualTo(403);
@@ -208,7 +210,7 @@ class DocumentAndMemoTest extends IntegrationTest {
                     find(prepared, FieldName.valueOf(name), value.asString(), found);
                 }
             });
-            return json.writeValueAsString(Map.of("fields", found));
+            return output(prepared.kind(), found);
         }
         throw new IllegalStateException("Unknown document");
     }
@@ -237,10 +239,11 @@ class DocumentAndMemoTest extends IntegrationTest {
         List<Object> risks = new ArrayList<>();
         for (JsonNode fact : input.path("facts")) {
             var point = Map.of("text", fact.path("text"), "citations", List.of(fact.path("id")));
-            if (fact.path("concern").asBoolean()) {
-                risks.add(point);
-            } else if (fact.path("id").asString().matches("policy-rules|.*-(name|credits)")) {
-                strengths.add(point);
+            switch (fact.path("kind").asString()) {
+                case "CONCERN" -> risks.add(point);
+                case "GOOD" -> strengths.add(point);
+                default -> {
+                }
             }
         }
         return json.writeValueAsString(Map.of("strengths", strengths, "risks", risks, "questions", List.of(), "summary",
@@ -251,7 +254,18 @@ class DocumentAndMemoTest extends IntegrationTest {
         List<Map<String, String>> found = new ArrayList<>();
         values.forEach((name, value) -> found.add(Map.of("name", name, "page", "page-1", "quote", STATEMENT.lines()
                 .filter(line -> line.contains(value)).findFirst().orElse("Closing Balance : " + value), "value", value)));
-        return json.writeValueAsString(Map.of("fields", found));
+        return output(DocumentKind.BANK_STATEMENT, found);
+    }
+
+    /** Adds an empty entry for each value that was not found. */
+    private String output(DocumentKind kind, List<Map<String, String>> found) {
+        List<Map<String, String>> all = new ArrayList<>(found);
+        for (FieldName name : kind.fields()) {
+            if (found.stream().noneMatch(one -> one.get("name").equals(name.name()))) {
+                all.add(Map.of("name", name.name(), "page", "", "quote", "", "value", ""));
+            }
+        }
+        return json.writeValueAsString(Map.of("notes", "n", "fields", all));
     }
 
     private Response analyse(String id) {

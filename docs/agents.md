@@ -48,7 +48,7 @@ Until then the software never presents itself as a lender or offers a real loan.
 | A9 | **Servicing** | Repayment schedule, payment events | Draft reminders, early-stress alerts | Loan read API | Threaten, or contact third parties |
 | A10 | **Borrower support** | Borrower's question | Answer, or hand-off to a grievance officer | Own-loan read API, A6 | Show another borrower's data |
 | A11 | **Eval** | An agent version and its fixed test set | Scorecard against the live version: pass or fail per metric, with failing cases | Test sets, run records | Edit test sets or thresholds, or score its own output |
-| A12 | **Governance** | Agent registry, run records, A11 scorecards, human overrides | Findings report: unapproved versions, missing citations, drift, unusual override rates | Registry and audit log | Approve, enable or change an agent |
+| A12 | **Governance** | Agent registry, run records, A11 scorecards, human overrides | Findings report: unapproved versions, missing citations, drift, unusual override rates | Registry, run and decision records | Approve, enable or change an agent |
 
 **Build first: A2, A6, A7.** Together they give one complete story: upload a statement, check it against policy, get a cited memo.
 
@@ -59,7 +59,7 @@ A1-A10 work on loans. A11 and A12 check the agents and sit outside the loan flow
 - **A11 runs before release** and on every prompt, model or index change. Code scores what can be measured (field accuracy,
   recall, valid citations, injection and cross-borrower tests). A model judges only free text such as memos, and a human
   checks a sample of those judgements.
-- **A12 runs after release**, on a schedule, over real run records.
+- **A12 runs after release**, once a day, over real run records. It is plain code (D-039).
 - **The gate itself is code:** an agent version runs only if the registry shows a passing scorecard and a named human approver.
   Each agent has an off switch that sends its work to manual review.
 - A12 recommends switching an agent off; a human does it. Code switches one off automatically only when a fixed limit is
@@ -180,8 +180,8 @@ Each step is finished only when its check passes.
 | 6 | `payment-service` rebuild from existing design | Done 2026-12-30: 16 simultaneous requests with one key pay once |
 | 7 | Agent registry, run records, release gate, A11 | Done 2026-12-30: a version that obeys orders hidden in a document is blocked, in code and by the database (D-036) |
 | 8 | Policy index and A6 | Built 2026-12-30: search finds the right clause for all 51 questions that have one. The final version still needs its full answer check (D-037) |
-| 9 | A2, then A7 | Built 2026-12-30: upload, checks and fallback tested. Accuracy on the 19 labelled documents and 11 memo cases is not measured yet (D-038) |
-| 10 | A12 | Finds planted problems: unapproved version, missing citation, drift |
+| 9 | A2, then A7 | Built 2026-12-30: upload, checks and fallback tested. The current versions still need their check with the real model (D-038) |
+| 10 | A12 | Done 2026-12-31: finds each planted problem, among them an unapproved version, a missing citation and drift, and reports nothing for a healthy agent (D-039) |
 | 11 | A3, A4, A5 | Each passes its own test set |
 | 12 | A8, A9, A10 | Injection and cross-borrower access tests pass |
 | 13 | Ops console and Cloudflare demo | One scripted run, application to closure |

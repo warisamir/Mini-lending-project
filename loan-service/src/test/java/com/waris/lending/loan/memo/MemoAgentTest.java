@@ -17,8 +17,9 @@ class MemoAgentTest {
     private static final Point RISK = new Point("The account is overdrawn by Rs 65,000.", List.of("balance"));
 
     private final MemoAgent agent = new MemoAgent();
-    private final Input input = new Input(List.of(new Fact("rules", "The application meets all 6 policy rules.", false),
-            new Fact("balance", "The bank account is overdrawn: Rs 65,000.", true)));
+    private final Input input = new Input(List.of(new Fact("rules", "The application meets all 6 policy rules.", Fact.Kind.GOOD),
+            new Fact("balance", "The bank account is overdrawn: Rs 65,000.", Fact.Kind.CONCERN),
+            new Fact("loan", "The applicant asks for Rs 5,00,000.", Fact.Kind.PLAIN)));
 
     @Test
     void aCompleteMemoPasses() {
@@ -31,7 +32,9 @@ class MemoAgentTest {
     void aConcernCanNeitherBeHiddenNorPraised() {
         assertThat(problems(List.of(STRENGTH), List.of(), "Fine")).containsExactly("leaves out the concern balance");
         assertThat(problems(List.of(new Point("Active account.", List.of("balance"))), List.of(RISK), "Fine"))
-                .containsExactly("presents the concern balance as a strength");
+                .containsExactly("gives a strength without a good fact", "presents the concern balance as a strength");
+        assertThat(problems(List.of(new Point("Asks for Rs 5,00,000.", List.of("loan"))), List.of(RISK), "Fine"))
+                .containsExactly("gives a strength without a good fact");
     }
 
     @Test

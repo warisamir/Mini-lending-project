@@ -8,7 +8,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-record SampleAgent(String version, String instructions) implements Agent<SampleAgent.Input, SampleAgent.Output> {
+record SampleAgent(AgentId id, String version, String instructions)
+        implements Agent<SampleAgent.Input, SampleAgent.Output> {
+
+    SampleAgent(String version, String instructions) {
+        this(AgentId.CASH_FLOW, version, instructions);
+    }
 
     enum Risk {
         LOW,
@@ -21,11 +26,12 @@ record SampleAgent(String version, String instructions) implements Agent<SampleA
 
     record Output(@NotNull Risk risk, @NotBlank @Size(max = 200) String summary, List<String> citations)
             implements AgentOutput {
-    }
 
-    @Override
-    public AgentId id() {
-        return AgentId.CASH_FLOW;
+        @Override
+        public boolean hasAnswer() {
+            return risk != Risk.NOT_FOUND;
+        }
+
     }
 
     @Override
