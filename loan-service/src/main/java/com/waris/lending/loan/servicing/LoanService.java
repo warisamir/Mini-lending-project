@@ -87,6 +87,14 @@ public class LoanService {
                 ledger.balance(loanId, LOAN_PRINCIPAL), totalPaid(loan));
     }
 
+    /** The loan that came from an application, for its borrower and for staff. */
+    @Transactional(readOnly = true)
+    public Loan ofApplication(Actor actor, UUID applicationId) {
+        applications.get(actor, applicationId);
+        return loans.findByApplicationId(applicationId)
+                .orElseThrow(() -> DomainException.notFound("This application has no loan"));
+    }
+
     /** Books a payment result. A repeated event changes nothing. */
     @Transactional
     public void settle(PaymentSettled payment) {

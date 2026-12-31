@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every test suite at the same time. Must pass before each push. Needs Docker, Java 17 and Maven.
+# Runs every test suite at the same time. Must pass before each push. Needs Docker, Java 17, Maven and Node 22.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,6 +9,7 @@ logs="$(mktemp -d)"
 # can make one of them fail.
 declare -A suites=(
     [services]="mvn -B test"
+    [website]="bash scripts/web-test.sh"
     [infrastructure]="bash scripts/infra-test.sh"
     [end-to-end]="bash scripts/e2e-test.sh --build"
 )

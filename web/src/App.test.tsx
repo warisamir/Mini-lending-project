@@ -1,0 +1,133 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { lendingApi } from './api/lending'
+import type { Role } from './api/types'
+import { App } from './App'
+import { previewTransport, sampleStore, type Store } from './preview/backend'
+
+let store: Store
+beforeEach(() => {
+  store = sampleStore()
+})
+
+function open(path: string, role: Role) {
+  window.history.pushState({}, '', path)
+  const userId = `preview-${role}`
+  const signIn = async () => ({
+    userId, name: role, roles: [role], api: lendingApi(previewTransport(store, userId)), signOut: () => {},
+  })
+  render(<App signIn={signIn} />)
+  return userEvent.setup()
+}
+const status = (id: string) => store.entries.find((one) => one.application.id === id)!.application.status
+
+describe('a borrower', () => {
+  it('sees the example change with the sliders, without signing in', () => {
+    window.history.pushState({}, '', '/')
+    render(<App signIn={() => Promise.reject(new Error('not needed'))} />)
+    expect(screen.getByText('₹45,840')).toBeTruthy()
+    expect(screen.getByText(/Example, not an offer/)).toBeTruthy()
+  })
+
+  it('fills in an application and saves a draft', async () => {
+    const user = open('/app/applications/new', 'APPLICANT')
+    await user.type(await screen.findByLabelText(/Registered name/), 'Iyer Tools')
+    await user.type(screen.getByLabelText(/Operating since/), '2019-04-01')
+    await user.type(screen.getByLabelText(/Yearly turnover/), '40,00,000')
+    await user.type(screen.getByLabelText(/Loan amount/), '4,00,000')
+    await user.type(screen.getByLabelText(/What the money is for/), 'A lathe')
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(await screen.findByRole('heading', { name: 'Iyer Tools' })).toBeTruthy()
+    expect(store.entries[0]!.application).toMatchObject({ requestedAmount: '400000', annualTurnover: '4000000', status: 'DRAFT' })
+  })
+
+  it('cannot send an application before giving the needed permissions', async () => {
+    const user = open('/app/applications/a1', 'APPLICANT')
+    await user.click(await screen.findByRole('button', { name: 'Send application' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/has not given permission/)
+
+    for (const name of [/Handle my application/, /Check my credit history/]) {
+      await user.click(screen.getByRole('checkbox', { name }))
+      await waitFor(() => expect(screen.getByRole<HTMLInputElement>('checkbox', { name }).checked).toBe(true))
+    }
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Let AI read/ }).checked).toBe(false)
+    await user.click(screen.getByRole('button', { name: 'Send application' }))
+    await waitFor(() => expect(status('a1')).toBe('SUBMITTED'))
+  })
+
+  it('withdraws only after a second click', async () => {
+    const user = open('/app/applications/a1', 'APPLICANT')
+    await user.click(await screen.findByRole('button', { name: 'Withdraw application' }))
+    expect(status('a1')).toBe('DRAFT')
+    await user.click(screen.getByRole('button', { name: /Yes, withdraw/ }))
+    await waitFor(() => expect(status('a1')).toBe('WITHDRAWN'))
+  })
+
+  it('accepts only after confirming the key facts, then sees the loan', async () => {
+    const user = open('/app/applications/a2', 'APPLICANT')
+    const accept = await screen.findByRole<HTMLButtonElement>('button', { name: 'Accept the loan' })
+    expect(accept.disabled).toBe(true)
+    expect(screen.getByText('22.63%')).toBeTruthy()
+    await user.click(screen.getByRole('checkbox', { name: /I have read these key facts/ }))
+    await user.click(accept)
+    expect(await screen.findByText('0 of 18')).toBeTruthy()
+  })
+
+  it('pays one instalment', async () => {
+    const user = open('/app/applications/a4', 'APPLICANT')
+    expect(await screen.findByText('2 of 9')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Pay / }))
+    expect(await screen.findByText('3 of 9')).toBeTruthy()
+  })
+})
+
+describe('staff', () => {
+  it('see the queue without drafts', async () => {
+    open('/app', 'ANALYST')
+    expect(await screen.findByRole('link', { name: 'Verma Steel Works' })).toBeTruthy()
+    expect(screen.queryByText('Sharma Textiles')).toBeNull()
+  })
+
+  it('must give a reason to propose, and cannot confirm their own proposal', async () => {
+    const user = open('/app/desk/a6', 'ANALYST')
+    const propose = await screen.findByRole<HTMLButtonElement>('button', { name: 'Propose approval' })
+    expect(propose.disabled).toBe(true)
+    await user.type(screen.getByLabelText('Your reason'), 'Steady credits')
+    await user.click(propose)
+    expect(await screen.findByText('Someone else has to check your proposal.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Confirm/ })).toBeNull()
+  })
+
+  it('confirm as a second person', async () => {
+    const user = open('/app/desk/a7', 'APPROVER')
+    await user.type(await screen.findByLabelText('What you checked'), 'Statement and rules')
+    await user.click(screen.getByRole('button', { name: 'Confirm: approve' }))
+    await waitFor(() => expect(status('a7')).toBe('APPROVED'))
+  })
+
+  it('see text from documents as text, never as page code', async () => {
+    const reading = store.entries.find((one) => one.application.id === 'a6')!.documents[0]!.reading!
+    reading.fields[0]!.quote = '<img src=x onerror="alert(1)">'
+    open('/app/desk/a6', 'ANALYST')
+    expect(await screen.findByText('<img src=x onerror="alert(1)">')).toBeTruthy()
+    expect(document.querySelector('img')).toBeNull()
+  })
+})
+
+describe('screens for other roles', () => {
+  it.each<[string, Role]>([['/app/desk', 'APPLICANT'], ['/app/agents', 'APPROVER'], ['/app/applications', 'AI_OWNER']])(
+    '%s is closed to %s', async (path, role) => {
+      open(path, role)
+      expect(await screen.findByText('Your account cannot open this page.')).toBeTruthy()
+    })
+})
+
+it('lets the AI owner approve only a version that passed its test', async () => {
+  const user = open('/app/agents', 'AI_OWNER')
+  const card = within((await screen.findByRole('heading', { name: 'Document' })).closest('li')!)
+  expect(card.queryByRole('button', { name: 'Approve this version' })).toBeNull()
+  await user.click(card.getByRole('button', { name: 'Run its test' }))
+  await user.click(await card.findByRole('button', { name: 'Approve this version' }))
+  expect(await card.findByText('Working')).toBeTruthy()
+})

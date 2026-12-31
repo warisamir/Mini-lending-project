@@ -34,11 +34,12 @@ address() { echo "http://$(compose port "$1" "$2")"; }
 
 write_env
 user_pw="$(secret)"
-compose up -d --wait loan-service payment-service >/dev/null 2>&1 || fail "services are not healthy"
+compose up -d --wait loan-service payment-service web >/dev/null 2>&1 || fail "services are not healthy"
 login="$(address keycloak 8080)"
 api="$(address loan-service 8082)/api/v1/applications"
 pay="$(address payment-service 8081)/api/v1/payments"
-echo "ok: login server and both services are healthy"
+site="$(address web 8080)"
+echo "ok: login server, both services and the website are healthy"
 
 # The real web client allows only browser sign-in, so the test adds its own clients to this throwaway realm.
 admin="$(curl -sS -m 20 "$login/realms/master/protocol/openid-connect/token" -d grant_type=password \
@@ -62,6 +63,16 @@ echo "ok: users sign in, and the web client allows only browser sign-in"
 call 401 "not-a-token" GET ""
 call 401 "$(token asha e2e-other)" GET ""
 echo "ok: missing and wrong-audience tokens are refused"
+
+headers="$(curl -sS -m 20 -i "$site/app/desk")"
+[[ "$headers" == *" 200 "* && "$headers" == *"default-src 'self'"* && "$headers" == *"frame-ancestors 'none'"* ]] ||
+    fail "website page: $headers"
+[[ "$(curl -sS -m 20 "$site/config.json")" == '{"loginServer":"http'* ]] || fail "website login server"
+[[ "$(curl -sS -m 20 -w '%{http_code}' "$site/assets/none.js")" == *404 ]] || fail "missing website file"
+call 401 "not-a-token" GET "$site/api/v1/applications"
+call 200 "$applicant" GET "$site/api/v1/applications"
+call 401 "not-a-token" POST "$site/api/v1/payments" '{}'
+echo "ok: the website is served with strict rules and passes requests on"
 
 call 201 "$applicant" POST "" '{"businessName":"Sharma Textiles","businessType":"PRIVATE_LIMITED","requestedAmount":"500000.00","tenorMonths":12,"purpose":"Raw cotton","operatingSince":"2018-04-01","annualTurnover":"6000000"}'
 id="$(sed -n 's/^{"id":"\([^"]*\)".*/\1/p' <<<"$body")"

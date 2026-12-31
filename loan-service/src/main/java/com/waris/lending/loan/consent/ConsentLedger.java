@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.waris.lending.platform.web.DomainException;
 import lombok.RequiredArgsConstructor;
@@ -49,7 +50,8 @@ public class ConsentLedger {
             }
         }
         if (!missing.isEmpty()) {
-            throw DomainException.consentRequired("Missing consent: " + missing);
+            throw DomainException.consentRequired("The applicant has not given permission for: "
+                    + missing.stream().map(ConsentPurpose::description).collect(Collectors.joining(", ")));
         }
     }
 

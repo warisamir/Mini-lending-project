@@ -184,7 +184,7 @@ Each step is finished only when its check passes.
 | 10 | A12 | Done 2026-12-31: finds each planted problem, among them an unapproved version, a missing citation and drift, and reports nothing for a healthy agent (D-039) |
 | 11 | A3, A4, A5 | Each passes its own test set |
 | 12 | A8, A9, A10 | Injection and cross-borrower access tests pass |
-| 13 | Ops console and Cloudflare demo | One scripted run, application to closure |
+| 13 | Ops console (screens built early, 2026-12-31, D-040) and Cloudflare demo | One scripted run, application to closure |
 | 14 | Launch hardening | Section 10 met, stage 1 gate signed off |
 
 ## 12. Open decisions

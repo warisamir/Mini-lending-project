@@ -86,7 +86,7 @@ class LoanApplicationApiTest extends IntegrationTest {
         Response refused = post(applicant, path + "/submit", null);
         assertThat(refused.status()).isEqualTo(422);
         assertThat(refused.<String>read("$.type")).endsWith("/consent-required");
-        assertThat(refused.<String>read("$.detail")).contains("CREDIT_BUREAU_CHECK").doesNotContain("AI_DOCUMENT");
+        assertThat(refused.<String>read("$.detail")).endsWith("for: checking the credit history");
         consent(applicant, path, "CREDIT_BUREAU_CHECK", "GRANTED");
         assertThat(post(applicant, path + "/submit", null).status()).isEqualTo(204);
     }

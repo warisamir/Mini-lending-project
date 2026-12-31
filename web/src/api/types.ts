@@ -1,0 +1,177 @@
+/** The shapes that loan-service and payment-service send. Amounts are text, so no paisa is lost on the way. */
+
+export type Role = 'APPLICANT' | 'ANALYST' | 'APPROVER' | 'AI_OWNER'
+
+export const BUSINESS_TYPES = ['SOLE_PROPRIETORSHIP', 'PARTNERSHIP', 'LLP', 'PRIVATE_LIMITED', 'PUBLIC_LIMITED'] as const
+export type BusinessType = (typeof BUSINESS_TYPES)[number]
+
+export type ApplicationStatus =
+  | 'DRAFT' | 'SUBMITTED' | 'IN_REVIEW' | 'DECISION_PROPOSED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN'
+
+export interface ApplicationDetails {
+  businessName: string
+  businessType: BusinessType
+  requestedAmount: string
+  tenorMonths: number
+  purpose: string
+  operatingSince: string
+  annualTurnover: string
+}
+
+export interface Application extends ApplicationDetails {
+  id: string
+  currency: string
+  status: ApplicationStatus
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Page<T> {
+  items: T[]
+  page: number
+  size: number
+  total: number
+}
+
+export type ConsentPurpose = 'APPLICATION_PROCESSING' | 'CREDIT_BUREAU_CHECK' | 'AI_DOCUMENT_ANALYSIS'
+export type ConsentAction = 'GRANTED' | 'REVOKED'
+
+export interface Consent {
+  purpose: ConsentPurpose
+  action: ConsentAction
+  noticeVersion: string
+  recordedAt: string
+}
+
+export const DOCUMENT_KINDS = ['BANK_STATEMENT', 'GST_ANNUAL_RETURN', 'REGISTRATION_CERTIFICATE'] as const
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
+
+export interface Reading {
+  fields: { name: string; value: string; page: string; quote: string }[]
+  missing: string[]
+  warnings: string[]
+}
+
+export interface LoanDocument {
+  id: string
+  kind: DocumentKind
+  sizeBytes: number
+  pages: number
+  hasText: boolean
+  uploadedAt: string
+  reading: Reading | null
+}
+
+export interface Analysis {
+  status: 'READ' | 'MANUAL'
+  reason: string | null
+  reading: Reading | null
+}
+
+export interface Eligibility {
+  eligible: boolean
+  failedRules: string[]
+  policyVersion: string
+  checkedAt: string
+}
+
+export interface MemoPoint {
+  text: string
+  citations: string[]
+}
+
+export interface Memo {
+  status: 'DRAFTED' | 'FACTS_ONLY'
+  reason: string | null
+  memo: { strengths: MemoPoint[]; risks: MemoPoint[]; questions: MemoPoint[]; summary: string } | null
+  facts: { id: string; text: string; kind: 'GOOD' | 'PLAIN' | 'CONCERN' }[]
+  createdAt: string | null
+}
+
+export type Outcome = 'APPROVE' | 'REJECT'
+export type Verdict = 'CONFIRM' | 'RETURN'
+
+export interface Proposal {
+  id: number
+  outcome: Outcome
+  reason: string
+  proposedBy: string
+  proposedAt: string
+}
+
+export interface AuditEvent {
+  actorId: string
+  action: string
+  fromStatus: string | null
+  toStatus: string
+  correlationId: string
+  occurredAt: string
+}
+
+export interface Offer {
+  offerId: number
+  loanAmount: string
+  processingFee: string
+  taxOnFee: string
+  netDisbursed: string
+  annualInterestRate: string
+  annualPercentageRate: string
+  tenorMonths: number
+  instalment: string
+  totalInterest: string
+  totalRepayable: string
+  coolingOffDays: number
+  grievanceContact: string
+  expiresAt: string
+  schedule: { number: number; principal: string; interest: string; total: string }[]
+}
+
+export type LoanStatus = 'AWAITING_DISBURSEMENT' | 'DISBURSEMENT_FAILED' | 'ACTIVE' | 'CLOSED'
+
+export interface Loan {
+  id: string
+  status: LoanStatus
+  acceptedAt: string
+}
+
+export interface Statement {
+  id: string
+  status: LoanStatus
+  principalOutstanding: string
+  totalPaid: string
+  daysPastDue: number
+  instalments: { number: number; dueOn: string; amount: string; paid: boolean }[]
+}
+
+export interface PolicyAnswer {
+  status: 'ANSWERED' | 'NOT_FOUND' | 'CLAUSES_ONLY'
+  answer: string | null
+  reason: string | null
+  clauses: { id: string; title: string; reference: string; text: string }[]
+}
+
+export interface Agent {
+  agent: string
+  version: string | null
+  model: string | null
+  /** Null when the agent works on real applications. */
+  blocked: string | null
+}
+
+export interface Scorecard {
+  id: number
+  passed: boolean
+  passRates: Record<string, number>
+  failures: string[]
+  createdAt: string
+}
+
+export interface GovernanceReport {
+  id: number
+  periodStart: string
+  periodEnd: string
+  runs: number
+  unreadAnswers: number
+  findings: { kind: string; agent: string; detail: string; recommendation: string }[]
+}

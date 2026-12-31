@@ -29,3 +29,7 @@ services:
     container_name: !reset null
     restart: "no"
     ports: !override ["127.0.0.1::8081"]
+  web:
+    container_name: !reset null
+    restart: "no"
+    ports: !override ["127.0.0.1:${WEB_PORT:-}:8080"]

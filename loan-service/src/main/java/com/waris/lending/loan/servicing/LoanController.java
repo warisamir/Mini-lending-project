@@ -96,6 +96,11 @@ class LoanController {
         return LoanView.of(service.accept(Actor.from(token), id, request.offerId()));
     }
 
+    @GetMapping("/applications/{id}/loan")
+    LoanView ofApplication(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return LoanView.of(service.ofApplication(Actor.from(token), id));
+    }
+
     @GetMapping("/loans/{id}")
     StatementView statement(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
         return StatementView.of(service.statement(Actor.from(token), id), LocalDate.now(clock.withZone(INDIA)));

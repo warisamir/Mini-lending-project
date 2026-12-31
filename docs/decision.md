@@ -352,3 +352,16 @@ Format:
 - Pilot defaults, to be reviewed with real runs: compare with the 30 days before, at least 20 runs on both sides, a change of 10 percentage points, twice as slow and by at least a second, 30% returned.
 - Limits: answers of older agent versions are counted but not read again. Findings appear in the log and the API only; there is no email or screen yet (step 13).
 - Status: active
+
+## D-040: Website for borrowers, staff and the AI owner
+- Date: 2026-12-31
+- Decision: one site in `web/` (React, TypeScript, Vite). nginx serves it and passes `/api` on to the services, so the browser talks to one address and the services accept no other site.
+- Idea: a loan drawn as a stepwell, one step down per month until nothing is owed. The 3D library loads only on pages that draw; without WebGL, flat bars show the same plan, and with reduced motion nothing moves.
+- Sign-in: Keycloak code flow with PKCE. Tokens stay in memory, never in browser storage. The site only hides screens; every right is checked by the services.
+- Browser rules: scripts, styles and fonts come from the site itself, only the login server may also be called, and no other page may frame it.
+- Container: read-only, no privileges, base images fixed by digest, packages installed without running their scripts.
+- `npm run preview-data` shows every screen with made-up data and no login. The website test fails if any of it reaches the real build.
+- The example on the first page uses the same method as the server and is marked "Example, not an offer". A real offer always comes from the server.
+- Added for the site: `GET /api/v1/applications/{id}/loan`.
+- Limits: the consent texts (`web/src/lib/notices.ts`, version `web-1`) need a lawyer's check. Staff appear in the history by the start of their user number, not by name. The review filter works on one page of 50 at a time.
+- Status: active, local only

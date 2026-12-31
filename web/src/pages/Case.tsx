@@ -1,0 +1,248 @@
+import { useState } from 'react'
+import { useParams } from 'react-router-dom'
+import type { Application, AuditEvent, Eligibility, Loan, LoanDocument, Memo, MemoPoint, Outcome, Proposal, Reading, Verdict } from '../api/types'
+import { useSession } from '../auth/session'
+import { day, moment, plural, rupees, spoken, words } from '../lib/format'
+import { useLoad } from '../lib/useLoad'
+import { Button, ErrorNote, Facts, Loading, ReasonForm, Section, Status, useAction } from '../ui/parts'
+
+interface CaseFile {
+  application: Application
+  documents: LoanDocument[]
+  eligibility: Eligibility | null
+  memo: Memo | null
+  proposal: Proposal | null
+  history: AuditEvent[]
+  loan: Loan | null
+}
+
+/** Everything staff know about one application, next to the one thing to do now. */
+export function Case() {
+  const { id = '' } = useParams()
+  const { api } = useSession()
+  const file = useLoad<CaseFile>(`case ${id}`, async () => {
+    const [application, documents, eligibility, memo, proposal, history, loan] = await Promise.all([
+      api.application(id), api.documents(id), api.eligibility(id), api.memo(id), api.proposal(id), api.history(id), api.loan(id),
+    ])
+    return { application, documents, eligibility, memo, proposal, history, loan }
+  })
+  return (
+    <Loading {...file}>
+      {(data) => (
+        <>
+          <div className="title">
+            <div>
+              <h1>{data.application.businessName}</h1>
+              <p>
+                {rupees(data.application.requestedAmount)} {spoken(data.application.requestedAmount) && `(${spoken(data.application.requestedAmount)})`} over{' '}
+                {plural(data.application.tenorMonths, 'month')}
+              </p>
+            </div>
+            <Status of={data.application.status} />
+          </div>
+          <div className="case">
+            <div>
+              <Section title="Application">
+                <Facts rows={[
+                  ['Type', words(data.application.businessType)], ['Operating since', day(data.application.operatingSince)],
+                  ['Declared yearly turnover', rupees(data.application.annualTurnover)], ['Purpose', data.application.purpose],
+                ]} />
+              </Section>
+              <Rules check={data.eligibility} />
+              <Documents file={data} reload={file.reload} />
+              <MemoSection file={data} reload={file.reload} />
+              <History events={data.history} />
+            </div>
+            <aside><NextStep file={data} reload={file.reload} /></aside>
+          </div>
+        </>
+      )}
+    </Loading>
+  )
+}
+
+function NextStep({ file, reload }: { file: CaseFile; reload: () => Promise<void> }) {
+  const { api, roles, userId } = useSession()
+  const { busy, error, run } = useAction()
+  const { id, status } = file.application
+  const analyst = roles.includes('ANALYST')
+  const approver = roles.includes('APPROVER')
+  const { proposal, loan } = file
+  const then = (name: string, action: () => Promise<unknown>) => void run(name, async () => { await action(); await reload() })
+  return (
+    <div className="next">
+      <h2>What to do now</h2>
+      <ErrorNote error={error} />
+      {status === 'SUBMITTED' && (analyst
+        ? <><p>Nobody is working on this yet.</p><Button busy={busy !== null} onClick={() => then('start', () => api.startReview(id))}>Start review</Button></>
+        : <p>Waiting for an analyst to start the review.</p>)}
+      {status === 'IN_REVIEW' && (analyst
+        ? (
+          <>
+            <p>Study the case, then propose a decision. A second person has to confirm it.</p>
+            <ReasonForm label="Your reason" busy={busy}
+              actions={[{ name: 'APPROVE', text: 'Propose approval' }, { name: 'REJECT', text: 'Propose rejection', look: 'danger' }]}
+              onSend={(outcome, reason) => then(outcome, () => api.propose(id, outcome as Outcome, reason))} />
+            {file.eligibility?.eligible === false && <small>An application that breaks a rule cannot be approved.</small>}
+          </>
+        )
+        : <p>An analyst is studying this application.</p>)}
+      {status === 'DECISION_PROPOSED' && proposal && (
+        <>
+          <p><strong>Proposed: {proposal.outcome === 'APPROVE' ? 'approve' : 'reject'}</strong></p>
+          <blockquote>{proposal.reason}<cite>{proposal.proposedBy === userId ? 'You' : 'The analyst'}, {moment(proposal.proposedAt)}</cite></blockquote>
+          {proposal.proposedBy === userId ? <p>Someone else has to check your proposal.</p>
+            : approver
+              ? <ReasonForm label="What you checked" busy={busy}
+                  actions={[{ name: 'CONFIRM', text: `Confirm: ${proposal.outcome === 'APPROVE' ? 'approve' : 'reject'}` }, { name: 'RETURN', text: 'Send back', look: 'quiet' }]}
+                  onSend={(verdict, reason) => then(verdict, () => api.review(id, proposal.id, verdict as Verdict, reason))} />
+              : <p>Waiting for an approver.</p>}
+        </>
+      )}
+      {status === 'APPROVED' && (loan
+        ? (
+          <>
+            <p>The borrower accepted the offer.</p>
+            <Status of={loan.status} />
+            {loan.status === 'DISBURSEMENT_FAILED' && approver && (
+              <Button busy={busy !== null} onClick={() => then('retry', () => api.retryPayout(loan.id))}>Try the payout again</Button>
+            )}
+          </>
+        )
+        : <p>Approved. Waiting for the borrower to accept the offer.</p>)}
+      {(status === 'REJECTED' || status === 'WITHDRAWN') && <p>Nothing. This case is closed.</p>}
+    </div>
+  )
+}
+
+function Rules({ check }: { check: Eligibility | null }) {
+  return (
+    <Section title="Policy rules" aside={check && <small>Policy {check.policyVersion}, {moment(check.checkedAt)}</small>}>
+      {!check ? <p className="empty">Checked when the review starts.</p>
+        : check.eligible ? <p className="note good">Meets every rule.</p>
+        : <ul className="note bad list">{check.failedRules.map((rule) => <li key={rule}>{words(rule)}</li>)}</ul>}
+    </Section>
+  )
+}
+
+function Documents({ file, reload }: { file: CaseFile; reload: () => Promise<void> }) {
+  const { api, roles } = useSession()
+  const { busy, error, run } = useAction()
+  const [byHand, setByHand] = useState<Record<string, string>>({})
+  const { id, status } = file.application
+  const download = async (documentId: string) => {
+    const address = URL.createObjectURL(await api.documentFile(id, documentId))
+    const link = Object.assign(document.createElement('a'), { href: address, download: `${documentId}.pdf` })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(address), 1000)
+  }
+  return (
+    <Section title="Documents">
+      <ErrorNote error={error} />
+      {file.documents.length === 0 && <p className="empty">The applicant has not uploaded any.</p>}
+      {file.documents.map((one) => (
+        <article key={one.id} className="document">
+          <header>
+            <div><h3>{words(one.kind)}</h3><small>{plural(one.pages, 'page')}, sent {day(one.uploadedAt)}{!one.hasText && ', a scan'}</small></div>
+            <div className="row">
+              <Button look="quiet" busy={busy === `open ${one.id}`} onClick={() => run(`open ${one.id}`, () => download(one.id))}>Download</Button>
+              {status === 'IN_REVIEW' && roles.includes('ANALYST') && !one.reading && (
+                <Button look="quiet" busy={busy === one.id} onClick={() => run(one.id, async () => {
+                  const result = await api.analyse(id, one.id)
+                  if (result.status === 'MANUAL') setByHand((old) => ({ ...old, [one.id]: result.reason ?? '' }))
+                  await reload()
+                })}>Let AI read it</Button>
+              )}
+            </div>
+          </header>
+          {byHand[one.id] !== undefined && <p className="note">Please read this one yourself. {byHand[one.id]}.</p>}
+          {one.reading && <ReadingTable reading={one.reading} />}
+        </article>
+      ))}
+    </Section>
+  )
+}
+
+function ReadingTable({ reading }: { reading: Reading }) {
+  const show = (name: string, value: string) =>
+    /BALANCE|CREDITS|DEBITS|TURNOVER/.test(name) ? rupees(value) : /START|END|DATE/.test(name) ? day(value) : value
+  return (
+    <>
+      <div className="scroll">
+        <table>
+          <thead><tr><th>Found by AI</th><th>Value</th><th>Words in the document</th></tr></thead>
+          <tbody>
+            {reading.fields.map((field) => (
+              <tr key={field.name}>
+                <td>{words(field.name)}</td><td>{show(field.name, field.value)}</td>
+                <td><q>{field.quote}</q><small>{field.page.replace('-', ' ')}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {reading.missing.length > 0 && <p className="note">Not found: {reading.missing.map(words).join(', ')}.</p>}
+      {reading.warnings.map((warning) => <p key={warning} className="note bad">{warning}.</p>)}
+    </>
+  )
+}
+
+function MemoSection({ file, reload }: { file: CaseFile; reload: () => Promise<void> }) {
+  const { api, roles } = useSession()
+  const { busy, error, run } = useAction()
+  const [fresh, setFresh] = useState<Memo | null>(null)
+  const memo = fresh ?? file.memo
+  const canDraft = file.application.status === 'IN_REVIEW' && roles.includes('ANALYST')
+  return (
+    <Section title="Facts and memo" aside={canDraft && (
+      <Button look="quiet" busy={busy !== null} onClick={() => run('memo', async () => {
+        setFresh(await api.draftMemo(file.application.id))
+        await reload()
+      })}>{memo ? 'Collect again' : 'Collect the facts'}</Button>
+    )}>
+      <ErrorNote error={error} />
+      {!memo && !error && <p className="empty">Compares what the applicant said with the documents and the rules.</p>}
+      {memo?.status === 'FACTS_ONLY' && <p className="note">These are the facts without an AI memo. {memo.reason}.</p>}
+      {memo?.memo && (
+        <div className="memo">
+          <p className="lead">{memo.memo.summary}</p>
+          <div className="columns">
+            <Points title="Strengths" points={memo.memo.strengths} />
+            <Points title="Risks" points={memo.memo.risks} />
+            <Points title="To ask" points={memo.memo.questions} />
+          </div>
+          <small>Drafted by AI from the facts below. It does not decide anything.</small>
+        </div>
+      )}
+      {memo && (
+        <ul className="fact-list">
+          {memo.facts.map((fact) => <li key={fact.id} id={`fact-${fact.id}`} className={fact.kind.toLowerCase()}>{fact.text}</li>)}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function Points({ title, points }: { title: string; points: MemoPoint[] }) {
+  return (
+    <div>
+      <h3>{title}</h3>
+      {points.length === 0 ? <p className="empty">None</p>
+        : <ul>{points.map((point) => <li key={point.text}>{point.text}</li>)}</ul>}
+    </div>
+  )
+}
+
+function History({ events }: { events: AuditEvent[] }) {
+  const { userId } = useSession()
+  const who = (actor: string) => (actor === userId ? 'you' : actor.startsWith('system:') ? 'the system' : `user ${actor.slice(0, 8)}`)
+  return (
+    <Section title="History" aside={<small>Cannot be changed</small>}>
+      <ol className="history">
+        {events.map((event, index) => (
+          <li key={index}><span>{words(event.action)}</span><small>{who(event.actorId)}, {moment(event.occurredAt)}</small></li>
+        ))}
+      </ol>
+    </Section>
+  )
+}

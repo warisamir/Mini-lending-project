@@ -326,6 +326,38 @@ services:
       kafka:
         condition: service_healthy
 
+  # The website. It also passes /api on to the services, so the browser talks to one address only.
+  web:
+    build: ./web
+    image: lending-web:local
+    container_name: lending-web
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp", "/etc/nginx/conf.d:uid=101,gid=101"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    environment:
+      KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+    ports:
+      - "127.0.0.1:3000:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+    # Started, not healthy: the site can say what is wrong while a service is down
+    depends_on:
+      loan-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+
 volumes:
   postgres_data:
   redis_data:

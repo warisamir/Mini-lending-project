@@ -42,6 +42,7 @@ class LoanServicingTest extends IntegrationTest {
     private final String applicant = IDENTITY.token("applicant-" + UUID.randomUUID(), "APPLICANT");
     private final String analyst = IDENTITY.token("analyst-" + UUID.randomUUID(), "ANALYST");
     private final String approver = IDENTITY.token("approver-" + UUID.randomUUID(), "APPROVER");
+    private String application;
     private UUID loan;
 
     @BeforeEach
@@ -63,6 +64,7 @@ class LoanServicingTest extends IntegrationTest {
         int offer = get(applicant, path + "/offer").read("$.offerId");
         loan = UUID.fromString(post(applicant, path + "/offer/accept", """
                 {"offerId": %d, "keyFactsRead": true}""".formatted(offer)).read("$.id"));
+        application = path;
     }
 
     @Test
@@ -83,6 +85,14 @@ class LoanServicingTest extends IntegrationTest {
         assertThat(statement.<String>read("$.totalPaid")).isEqualTo("0.00");
         assertThat(statement.<List<Object>>read("$.instalments")).hasSize(12);
         assertThat(get(IDENTITY.token("stranger", "APPLICANT"), "/api/v1/loans/" + loan).status()).isEqualTo(404);
+    }
+
+    @Test
+    void theLoanIsFoundFromItsApplicationByTheBorrowerAndStaffOnly() {
+        for (String reader : List.of(applicant, analyst)) {
+            assertThat(get(reader, application + "/loan").<String>read("$.id")).isEqualTo(loan.toString());
+        }
+        assertThat(get(IDENTITY.token("stranger", "APPLICANT"), application + "/loan").status()).isEqualTo(404);
     }
 
     @Test
