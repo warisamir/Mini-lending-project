@@ -75,14 +75,14 @@ class LoanController {
 
     }
 
-    record StatementView(UUID id, LoanStatus status, String currency, Instant acceptedAt, Instant disbursedAt,
+    record StatementView(UUID id, String accountId, LoanStatus status, String currency, Instant acceptedAt, Instant disbursedAt,
             @AsText BigDecimal principalOutstanding, @AsText BigDecimal totalPaid, long daysPastDue,
             List<InstalmentView> instalments) {
 
         static StatementView of(Statement statement, LocalDate today) {
             Loan loan = statement.loan();
-            return new StatementView(loan.getId(), loan.getStatus(), "INR", loan.getAcceptedAt(),
-                    loan.getDisbursedAt(), rupees(statement.principalOutstanding()), rupees(statement.totalPaid()),
+            return new StatementView(loan.getId(), idOf(statement.account()), loan.getStatus(), "INR",
+                    loan.getAcceptedAt(), loan.getDisbursedAt(), rupees(statement.principalOutstanding()), rupees(statement.totalPaid()),
                     statement.schedule().daysPastDue(today),
                     statement.schedule().rows().stream().map(row -> InstalmentView.of(row, today)).toList());
         }
@@ -121,12 +121,12 @@ class LoanController {
     }
 
     /** The totals come from the ledger, not from the plan. */
-    record LenderView(@AsText BigDecimal paidOut, @AsText BigDecimal received, @AsText BigDecimal principalOutstanding,
+    record LenderView(String accountId, @AsText BigDecimal paidOut, @AsText BigDecimal received, @AsText BigDecimal principalOutstanding,
             @AsText BigDecimal interestEarned, @AsText BigDecimal feeEarned, @AsText BigDecimal taxToPay,
             @AsText BigDecimal owedToBorrower, List<ReceiptView> receipts) {
 
         static LenderView of(LenderBook book, LocalDate today) {
-            return new LenderView(bank(book, -1), bank(book, 1), total(book, LOAN_PRINCIPAL),
+            return new LenderView(idOf(book.account()), bank(book, -1), bank(book, 1), total(book, LOAN_PRINCIPAL),
                     total(book, INTEREST_INCOME).negate(), total(book, FEE_INCOME).negate(),
                     total(book, TAX_PAYABLE).negate(), total(book, REFUND_PAYABLE).negate(),
                     book.schedule().rows().stream().map(row -> ReceiptView.of(row, today)).toList());
@@ -141,6 +141,22 @@ class LoanController {
         private static BigDecimal total(LenderBook book, Account account) {
             return rupees(book.bookings().stream().map(booking -> booking.change(account))
                     .reduce(BigDecimal.ZERO, BigDecimal::add));
+        }
+
+    }
+
+    record DueView(int number, LocalDate dueOn, @AsText BigDecimal principal, @AsText BigDecimal interest,
+            @AsText BigDecimal amount) {
+    }
+
+    record AccountView(String accountId, AccountHolder holder, List<DueView> schedule) {
+
+        static AccountView of(LoanAccount account) {
+            return new AccountView(account.id(), account.holder(), account.schedule().stream().map(due -> {
+                Instalment part = due.instalment();
+                return new DueView(part.number(), due.on(), rupees(part.principal()), rupees(part.interest()),
+                        rupees(part.total()));
+            }).toList());
         }
 
     }
@@ -167,6 +183,11 @@ class LoanController {
         return service.transactions(Actor.from(token), id).stream().map(TransactionView::of).toList();
     }
 
+    @GetMapping("/loans/{id}/accounts")
+    List<AccountView> accounts(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
+        return service.accounts(Actor.from(token), id).stream().map(AccountView::of).toList();
+    }
+
     @GetMapping("/loans/{id}/lender-schedule")
     LenderView lenderSchedule(@AuthenticationPrincipal Jwt token, @PathVariable UUID id) {
         return LenderView.of(service.lenderBook(Actor.from(token), id), today());
@@ -179,6 +200,10 @@ class LoanController {
 
     private LocalDate today() {
         return LocalDate.now(clock.withZone(INDIA));
+    }
+
+    private static String idOf(LoanAccount account) {
+        return account == null ? null : account.id();
     }
 
     private static BigDecimal rupees(BigDecimal amount) {

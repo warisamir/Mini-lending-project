@@ -141,6 +141,8 @@ wait_for() {
 }
 wait_for '"status":"ACTIVE"'
 echo "ok: the payout activates the loan"
+wait_for '"accountId":"BOR-'
+echo "ok: the payout event opens the accounts and makes the schedules"
 repayment="{\"loanId\":\"$loan\",\"amount\":\"45840.00\"}" key="Idempotency-Key: $(secret)"
 call 201 "$applicant" POST "$pay" "$repayment" "$key"
 call 200 "$applicant" POST "$pay" "$repayment" "$key"
@@ -155,6 +157,10 @@ call 200 "$applicant" GET "$loans/transactions"
 call 403 "$applicant" GET "$loans/lender-schedule"
 call 200 "$analyst" GET "$loans/lender-schedule"
 [[ "$body" == *'"received":"45840.00"'*'"interestEarned":"7500.00"'* ]] || fail "lender schedule: $body"
+call 200 "$applicant" GET "$loans/accounts"
+[[ "$body" == *'"holder":"BORROWER"'* && "$body" != *'"LENDER"'* && "$body" != *'"ORIGINATOR"'* ]] || fail "own account: $body"
+call 200 "$analyst" GET "$loans/accounts"
+[[ "$body" == *'"accountId":"BOR-'*'"accountId":"LEN-'*'"accountId":"ORG-'* ]] || fail "accounts: $body"
 call 200 "$applicant" GET "${api%/applications}/product"
 [[ "$body" == *'"version":"pilot-draft-1"'* ]] || fail "product: $body"
 echo "ok: borrower and lender see their schedules, the transactions and the product"

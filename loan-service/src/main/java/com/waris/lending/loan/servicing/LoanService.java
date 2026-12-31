@@ -22,6 +22,7 @@ import com.waris.lending.loan.ledger.Posting;
 import com.waris.lending.loan.offer.LoanOffer;
 import com.waris.lending.loan.offer.OfferService;
 import com.waris.lending.loan.offer.RepaymentPlan.Split;
+import com.waris.lending.platform.event.LoanDisbursed;
 import com.waris.lending.platform.event.Outbox;
 import com.waris.lending.platform.event.PaymentSettled;
 import com.waris.lending.platform.event.PayoutRequested;
@@ -45,16 +46,18 @@ public class LoanService {
     private final LoanRepository loans;
     private final OfferService offers;
     private final LoanApplicationService applications;
+    private final LoanAccounts accounts;
     private final Ledger ledger;
     private final Outbox outbox;
     private final AuditLog audit;
     private final Clock clock;
 
-    record Statement(Loan loan, LoanSchedule schedule, BigDecimal principalOutstanding, BigDecimal totalPaid) {
+    /** The account is null until the schedule is made. */
+    record Statement(Loan loan, LoanAccount account, LoanSchedule schedule, BigDecimal principalOutstanding, BigDecimal totalPaid) {
     }
 
     /** The loan from the lender's side: what should arrive, and every booking so far. */
-    record LenderBook(LoanSchedule schedule, List<Booking> bookings) {
+    record LenderBook(LoanAccount account, LoanSchedule schedule, List<Booking> bookings) {
     }
 
     /** The borrower names the offer they read. Acceptance starts the payout. */
@@ -87,7 +90,9 @@ public class LoanService {
     public Statement statement(Actor actor, UUID loanId) {
         Loan loan = visible(actor, loanId);
         BigDecimal totalPaid = totalPaid(loan);
-        return new Statement(loan, schedule(loan, totalPaid), ledger.balance(loanId, LOAN_PRINCIPAL), totalPaid);
+        LoanAccount account = accounts.of(loanId).get(AccountHolder.BORROWER);
+        return new Statement(loan, account, LoanSchedule.of(account, totalPaid),
+                ledger.balance(loanId, LOAN_PRINCIPAL), totalPaid);
     }
 
     /** The money that moved on a loan, newest first. */
@@ -102,7 +107,29 @@ public class LoanService {
             throw DomainException.forbidden("Only staff can see the lender's schedule");
         }
         Loan loan = visible(actor, loanId);
-        return new LenderBook(schedule(loan, totalPaid(loan)), ledger.bookings(loanId));
+        LoanAccount account = accounts.of(loanId).get(AccountHolder.LENDER);
+        return new LenderBook(account, LoanSchedule.of(account, totalPaid(loan)), ledger.bookings(loanId));
+    }
+
+    /** The accounts of a loan with their schedules. The borrower sees only their own. */
+    @Transactional(readOnly = true)
+    public List<LoanAccount> accounts(Actor actor, UUID loanId) {
+        return accounts.of(visible(actor, loanId).getId()).values().stream()
+                .filter(account -> actor.isStaff() || account.holder() == AccountHolder.BORROWER).toList();
+    }
+
+    /** Opens the accounts of a paid-out loan and stores their schedules. A repeated event changes nothing. */
+    @Transactional
+    public void openAccounts(UUID loanId) {
+        Loan loan = lock(loanId);
+        if (loan.getDisbursedAt() == null) {
+            throw new IllegalStateException("Loan " + loanId + " is not paid out");
+        }
+        if (!accounts.of(loanId).isEmpty()) {
+            return;
+        }
+        accounts.open(loan, offers.forApplication(loan.getApplicationId()).plan());
+        audit(loan, AuditAction.SCHEDULE_CREATED, loan.getStatus());
     }
 
     /** The loan that came from an application, for its borrower and for staff. */
@@ -148,6 +175,7 @@ public class LoanService {
                         Posting.credit(TAX_PAYABLE, offer.getFeeTax())));
         loan.disbursed(clock.instant());
         audit(loan, AuditAction.LOAN_DISBURSED, LoanStatus.AWAITING_DISBURSEMENT);
+        outbox.add(Topics.LOAN_DISBURSED, loan.getId(), new LoanDisbursed(loan.getId()));
     }
 
     private void bookRepayment(Loan loan, LoanOffer offer, PaymentSettled payment) {
@@ -176,10 +204,6 @@ public class LoanService {
         return loans.findById(loanId)
                 .filter(found -> actor.isStaff() || found.getBorrowerId().equals(actor.id()))
                 .orElseThrow(() -> DomainException.notFound("Loan not found"));
-    }
-
-    private LoanSchedule schedule(Loan loan, BigDecimal totalPaid) {
-        return LoanSchedule.of(loan, offers.forApplication(loan.getApplicationId()), totalPaid);
     }
 
     /** Everything the borrower has paid, from the ledger. */

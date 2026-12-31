@@ -1,18 +1,15 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { DOCUMENT_KINDS, type Application, type ApplicationStatus, type DocumentKind } from '../api/types'
+import { DOCUMENT_KINDS, type Application, type ApplicationStatus, type DocumentKind, type Loan } from '../api/types'
 import { useSession } from '../auth/session'
 import { day, plural, rupees, words } from '../lib/format'
 import { isGranted, NOTICES, NOTICE_VERSION } from '../lib/notices'
 import { useLoad } from '../lib/useLoad'
 import { Button, ErrorNote, Facts, Loading, Section, Status, useAction } from '../ui/parts'
+import { Stages } from '../ui/Stages'
 import { ApplicationForm } from './ApplicationForm'
 import { OfferAndLoan } from './OfferAndLoan'
 
-const STAGES = ['Draft', 'Sent', 'In review', 'Decided'] as const
-const STAGE_OF: Record<ApplicationStatus, number> = {
-  DRAFT: 0, SUBMITTED: 1, IN_REVIEW: 2, DECISION_PROPOSED: 2, APPROVED: 3, REJECTED: 3, WITHDRAWN: 3,
-}
 const NEXT: Partial<Record<ApplicationStatus, string>> = {
   SUBMITTED: 'An analyst will pick this up. You can still add documents.',
   IN_REVIEW: 'An analyst is studying your application. You can still add documents.',
@@ -25,15 +22,18 @@ const MAX_BYTES = 5 * 1024 * 1024
 export function ApplicationPage() {
   const { id = '' } = useParams()
   const { api } = useSession()
-  const application = useLoad(id, () => api.application(id))
+  const file = useLoad(id, async () => {
+    const [application, loan] = await Promise.all([api.application(id), api.loan(id)])
+    return { application, loan }
+  })
   return (
-    <Loading {...application}>
-      {(data) => <Details application={data} reload={application.reload} />}
+    <Loading {...file}>
+      {({ application, loan }) => <Details application={application} loan={loan} reload={file.reload} />}
     </Loading>
   )
 }
 
-function Details({ application, reload }: { application: Application; reload: () => Promise<void> }) {
+function Details({ application, loan, reload }: { application: Application; loan: Loan | null; reload: () => Promise<void> }) {
   const { api } = useSession()
   const { id, status } = application
   const { busy, error, run } = useAction()
@@ -48,14 +48,9 @@ function Details({ application, reload }: { application: Application; reload: ()
         </div>
         <Status of={status} />
       </div>
-      <ol className="stages" aria-label="Progress">
-        {STAGES.map((stage, index) => (
-          <li key={stage} className={index < STAGE_OF[status] ? 'done' : index === STAGE_OF[status] ? 'here' : ''}
-            aria-current={index === STAGE_OF[status] ? 'step' : undefined}>{stage}</li>
-        ))}
-      </ol>
+      <Stages application={status} loan={loan?.status} />
       {NEXT[status] && <p className="lead">{NEXT[status]}</p>}
-      {status === 'APPROVED' && <OfferAndLoan application={application} />}
+      {status === 'APPROVED' && <OfferAndLoan application={application} onLoanChange={reload} />}
       {status === 'DRAFT'
         ? (
           <Section title="Your business and the loan">

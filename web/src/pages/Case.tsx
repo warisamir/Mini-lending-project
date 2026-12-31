@@ -5,6 +5,7 @@ import { useSession } from '../auth/session'
 import { day, moment, plural, rupees, spoken, words } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
 import { Button, ErrorNote, Facts, Fold, Loading, ReasonForm, Section, Status, useAction } from '../ui/parts'
+import { Stages } from '../ui/Stages'
 
 interface CaseFile {
   application: Application
@@ -41,6 +42,7 @@ export function Case() {
             </div>
             <Status of={data.application.status} />
           </div>
+          <Stages application={data.application.status} loan={data.loan?.status} />
           <div className="case">
             <div>
               <Section title="Application">

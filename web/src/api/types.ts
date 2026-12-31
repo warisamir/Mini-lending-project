@@ -153,6 +153,8 @@ export interface Loan {
 
 export interface Statement {
   id: string
+  /** Null until the schedule is made, a moment after the payout. */
+  accountId: string | null
   status: LoanStatus
   principalOutstanding: string
   totalPaid: string
@@ -187,7 +189,15 @@ export interface Transaction {
   overpaid: string
 }
 
+/** One party's account in a loan. A borrower gets only their own. */
+export interface LoanAccount {
+  accountId: string
+  holder: 'BORROWER' | 'LENDER' | 'ORIGINATOR'
+  schedule: Pick<Instalment, 'number' | 'dueOn' | 'principal' | 'interest' | 'amount'>[]
+}
+
 export interface LenderSchedule {
+  accountId: string | null
   paidOut: string
   received: string
   principalOutstanding: string

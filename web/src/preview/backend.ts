@@ -201,6 +201,15 @@ function handle(store: Store, userId: string, address: string, { method = 'GET',
       const balance = Number(offer.loanAmount) - offer.schedule.slice(0, one.number).reduce((total, part) => total + Number(part.principal), 0)
       return { ...one, dueOn, balanceAfter: money(Math.abs(balance)), paid: one.number <= paid, late: false }
     })
+    const accountId = (prefix: string) => `${prefix}-${String(store.entries.indexOf(owner) + 1).padStart(8, '0')}`
+    if (part === 'accounts') {
+      const schedule = rows.map(({ number, dueOn, principal, interest, total }) => ({ number, dueOn, principal, interest, amount: total }))
+      const nothing = schedule.map((one) => ({ ...one, principal: '0.00', interest: '0.00', amount: '0.00' }))
+      return [
+        { accountId: accountId('BOR'), holder: 'BORROWER', schedule }, { accountId: accountId('LEN'), holder: 'LENDER', schedule },
+        { accountId: accountId('ORG'), holder: 'ORIGINATOR', schedule: nothing },
+      ].filter((one) => staff || one.holder === 'BORROWER')
+    }
     if (part === 'transactions') {
       const none = { principal: '0.00', interest: '0.00', fee: '0.00', tax: '0.00', overpaid: '0.00' }
       return [
@@ -216,7 +225,7 @@ function handle(store: Store, userId: string, address: string, { method = 'GET',
       const received = rows.slice(0, paid)
       const all = (key: 'principal' | 'interest' | 'total') => received.reduce((total, one) => total + Number(one[key]), 0)
       return {
-        paidOut: offer.netDisbursed, received: money(all('total')), principalOutstanding: money(Number(offer.loanAmount) - all('principal')),
+        accountId: accountId('LEN'), paidOut: offer.netDisbursed, received: money(all('total')), principalOutstanding: money(Number(offer.loanAmount) - all('principal')),
         interestEarned: money(all('interest')), feeEarned: offer.processingFee, taxToPay: offer.taxOnFee, owedToBorrower: '0.00',
         receipts: rows.map((one) => ({
           number: one.number, dueOn: one.dueOn, principalDue: one.principal, interestDue: one.interest, late: one.late,
@@ -228,7 +237,7 @@ function handle(store: Store, userId: string, address: string, { method = 'GET',
     const cleared = offer.schedule.slice(0, paid)
     const sum = (key: 'principal' | 'total') => cleared.reduce((total, one) => total + Number(one[key]), 0)
     return {
-      id: loanId, status: owner.loan.status, principalOutstanding: money(Number(offer.loanAmount) - sum('principal')),
+      id: loanId, accountId: accountId('BOR'), status: owner.loan.status, principalOutstanding: money(Number(offer.loanAmount) - sum('principal')),
       totalPaid: money(sum('total')), daysPastDue: 0,
       acceptedAt: owner.loan.acceptedAt, disbursedAt: owner.loan.acceptedAt,
       instalments: rows.map(({ total, ...one }) => ({ ...one, amount: total, received: one.paid ? total : '0.00' })),

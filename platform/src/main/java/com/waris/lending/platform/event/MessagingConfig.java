@@ -26,8 +26,10 @@ class MessagingConfig {
     @Bean
     NewTopics topics() {
         return new NewTopics(topic(Topics.PAYOUT_REQUESTED), topic(Topics.PAYMENT_SETTLED),
+                topic(Topics.LOAN_DISBURSED),
                 topic(Topics.PAYOUT_REQUESTED + Topics.DEAD_LETTER_SUFFIX),
-                topic(Topics.PAYMENT_SETTLED + Topics.DEAD_LETTER_SUFFIX));
+                topic(Topics.PAYMENT_SETTLED + Topics.DEAD_LETTER_SUFFIX),
+                topic(Topics.LOAN_DISBURSED + Topics.DEAD_LETTER_SUFFIX));
     }
 
     /** Waits 0.5, 1, 2 ... seconds between tries, then sets the event aside so that it does not block the others. */

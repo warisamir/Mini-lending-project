@@ -2,18 +2,17 @@ package com.waris.lending.loan.servicing;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.waris.lending.loan.offer.LoanOffer;
+import com.waris.lending.loan.offer.RepaymentPlan;
+import com.waris.lending.loan.offer.RepaymentPlan.Instalment;
 import com.waris.lending.loan.offer.RepaymentPlan.Received;
+import com.waris.lending.loan.servicing.LoanAccount.Due;
 
-/** The repayment plan of a paid-out loan with its due dates and what has arrived. Empty before the payout. */
+/** The stored schedule of an account with what has arrived. Empty until the schedule is made. */
 record LoanSchedule(List<Row> rows) {
-
-    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
 
     /** {@code balanceAfter} is the principal left once this and all earlier instalments are paid. */
     record Row(LocalDate dueOn, Received received, BigDecimal balanceAfter) {
@@ -24,16 +23,19 @@ record LoanSchedule(List<Row> rows) {
 
     }
 
-    static LoanSchedule of(Loan loan, LoanOffer offer, BigDecimal totalPaid) {
-        if (loan.getDisbursedAt() == null) {
+    static LoanSchedule of(LoanAccount account, BigDecimal totalPaid) {
+        if (account == null) {
             return new LoanSchedule(List.of());
         }
-        LocalDate start = LocalDate.ofInstant(loan.getDisbursedAt(), INDIA);
-        BigDecimal balance = offer.getPrincipal();
+        List<Due> dues = account.schedule();
+        var plan = new RepaymentPlan(dues.stream().map(Due::instalment).toList());
+        BigDecimal balance = plan.instalments().stream().map(Instalment::principal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<Received> received = plan.receive(totalPaid);
         List<Row> rows = new ArrayList<>();
-        for (Received received : offer.plan().receive(totalPaid)) {
-            balance = balance.subtract(received.instalment().principal());
-            rows.add(new Row(start.plusMonths(received.instalment().number()), received, balance));
+        for (int i = 0; i < dues.size(); i++) {
+            balance = balance.subtract(dues.get(i).instalment().principal());
+            rows.add(new Row(dues.get(i).on(), received.get(i), balance));
         }
         return new LoanSchedule(List.copyOf(rows));
     }

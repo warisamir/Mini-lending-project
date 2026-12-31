@@ -9,7 +9,7 @@ import { Button, ErrorNote, Facts, Loading, Section, Status, useAction } from '.
 const LOOK_AGAIN_MS = 1500
 const LOOKS = 20
 
-export function OfferAndLoan({ application }: { application: Application }) {
+export function OfferAndLoan({ application, onLoanChange }: { application: Application; onLoanChange: () => Promise<void> }) {
   const { api } = useSession()
   const both = useLoad(`offer ${application.id}`, async () => {
     const [offer, loan] = await Promise.all([api.offer(application.id), api.loan(application.id)])
@@ -22,7 +22,7 @@ export function OfferAndLoan({ application }: { application: Application }) {
         : loan
           ? (
             <Section title="Your loan">
-              <LoanSummary loanId={loan.id} offer={offer} />
+              <LoanSummary loanId={loan.id} offer={offer} onChange={onLoanChange} />
               <Link to={`/app/applications/${application.id}/loan`}>Schedule, transactions, contract and product</Link>
             </Section>
           )
@@ -88,14 +88,24 @@ function OfferView({ applicationId, offer, onAccepted }: {
 }
 
 /** What is owed now. Only the borrower gets the button to pay. */
-export function LoanSummary({ loanId, offer, staff = false }: { loanId: string; offer: Offer; staff?: boolean }) {
+export function LoanSummary({ loanId, offer, staff = false, onChange }: {
+  loanId: string
+  offer: Offer
+  staff?: boolean
+  onChange: () => Promise<void>
+}) {
   const { api } = useSession()
   const statement = useLoad(`loan ${loanId}`, () => api.statement(loanId))
   const { data, reload } = statement
-  // The payout and each payment reach the loan a moment later.
+  const known = useRef<string>(undefined)
+  useEffect(() => {
+    if (known.current && known.current !== data?.status) void onChange()
+    known.current = data?.status
+  }, [data?.status, onChange])
+  // The payout, the schedule and each payment reach the loan a moment later.
   const [expecting, setExpecting] = useState<string | null>(null)
   const looks = useRef(0)
-  const waiting = data?.status === 'AWAITING_DISBURSEMENT' || (expecting !== null && data?.totalPaid === expecting)
+  const waiting = data?.status === 'AWAITING_DISBURSEMENT' || (data?.status === 'ACTIVE' && !data.accountId) || (expecting !== null && data?.totalPaid === expecting)
   useEffect(() => {
     if (!waiting) {
       looks.current = 0
@@ -139,6 +149,7 @@ function LoanDetails({ loan, offer, staff, waiting, onPaid }: {
       <progress value={paid} max={offer.tenorMonths} aria-label="Instalments paid" />
       {loan.daysPastDue > 0 && <p className="note bad">A payment is {plural(loan.daysPastDue, 'day')} late.</p>}
       {loan.status === 'AWAITING_DISBURSEMENT' && <p className="note" role="status">The money is on its way. This page updates by itself.</p>}
+      {loan.status === 'ACTIVE' && !loan.accountId && <p className="note" role="status">The money is paid out. Your repayment schedule is being made.</p>}
       {loan.status === 'DISBURSEMENT_FAILED' && (
         <p className="note bad">The payout did not go through. {staff ? 'An approver can try again from the review page.' : 'Our staff will try again.'}</p>
       )}

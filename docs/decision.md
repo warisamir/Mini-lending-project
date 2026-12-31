@@ -391,7 +391,18 @@ Format:
 - Date: 2026-12-31
 - Decision: a loan has one page for borrower and staff: summary, borrower schedule, transactions, contract and product. Staff also get the lender schedule. Our own business is the only lender.
 - Added: `GET /api/v1/loans/{id}/transactions` (borrower and staff), `GET /api/v1/loans/{id}/lender-schedule` (staff only, 403 for others), `GET /api/v1/product` (any signed-in user). The loan statement now splits each instalment into loan part and interest, with what has arrived.
-- Nothing new is stored. Received amounts and lender totals come from the ledger, so both sides always show the same money. Failed payments are not in the ledger and so not in the list.
+- The page stores nothing. Received amounts and lender totals come from the ledger, so both sides always show the same money. Failed payments are not in the ledger and so not in the list.
 - The product is the reviewed settings file, read only. A contract keeps its own terms and version. Changing prices from a screen would need a second person's approval and stored versions.
 - Limits: no signed agreement document, no legal name of the lender, and the way out during the cooling-off time is not built. A partner lender would need its own share of each instalment, its own ledger accounts and payouts.
+- Status: active
+
+## D-044: Three stages, and schedules made after the payout
+- Date: 2026-12-31
+- Decision: people see a loan in three stages: application, approval, disbursal. The finer states inside them stay, because permission, review and the second person's check depend on them.
+- When the payout is confirmed, the loan service saves a `lending.loan-disbursed` event in the same database transaction. A listener then opens three accounts and stores a repayment schedule for each: `BOR-` for the borrower, `LEN-` for the lender, `ORG-` for the originator, with the same number. A problem there can never undo or repeat a payout. It is tried again and then set aside in the dead-letter topic.
+- A repeated event changes nothing: the loan is locked, and each party can have one account in a loan. Accounts and schedules are never changed. Loans paid out earlier get theirs through the same event (migration V8).
+- What the lender and the originator receive always adds up to what the borrower pays. Our own business is both and lends all the money, so the originator's amounts are zero.
+- Added: `GET /api/v1/loans/{id}/accounts`. Staff get all three accounts, a borrower only their own. The statement and the lender schedule name their account.
+- The loan page has a schedule, transactions and charges for each party. The schedule shows loan part, interest, charges and what is outstanding in one table, starting with the payout line, where the fee and its tax are taken. Late and early repayment charges do not exist yet.
+- Open: a share for a partner needs an agreement, a split of each repayment in the ledger and payouts to the partner.
 - Status: active

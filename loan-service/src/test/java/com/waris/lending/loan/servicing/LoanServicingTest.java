@@ -4,6 +4,7 @@ import static com.waris.lending.loan.ledger.Account.INTEREST_INCOME;
 import static com.waris.lending.loan.ledger.Account.LOAN_PRINCIPAL;
 import static com.waris.lending.loan.ledger.Account.REFUND_PAYABLE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import java.math.BigDecimal;
@@ -19,11 +20,13 @@ import com.waris.lending.platform.event.PaymentKind;
 import com.waris.lending.platform.event.PaymentSettled;
 import com.waris.lending.platform.event.Topics;
 import com.waris.lending.platform.test.IntegrationTest;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** A loan of 500,000 over 12 months at 18%: 488,200 is paid out after charges, and 550,079.95 is repaid in all. */
 class LoanServicingTest extends IntegrationTest {
@@ -36,6 +39,10 @@ class LoanServicingTest extends IntegrationTest {
     private Ledger ledger;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private TransactionTemplate transaction;
+    @Autowired
+    private EntityManager entities;
     @Autowired
     private KafkaTemplate<String, String> kafka;
 
@@ -77,6 +84,7 @@ class LoanServicingTest extends IntegrationTest {
         kafka.send(Topics.PAYMENT_SETTLED, loan.toString(), event);
         kafka.send(Topics.PAYMENT_SETTLED, loan.toString(), event);
         await().atMost(Duration.ofSeconds(20)).until(() -> status().equals("ACTIVE"));
+        awaitSchedule();
 
         settle(payoutId(), PaymentKind.PAYOUT, true, NET);
         assertThat(balance(LOAN_PRINCIPAL)).isEqualByComparingTo("500000");
@@ -138,9 +146,13 @@ class LoanServicingTest extends IntegrationTest {
 
     @Test
     void countsDaysPastDueFromTheOldestUnpaidInstalment() {
-        activate();
-        assertThat(get(applicant, "/api/v1/loans/" + loan).<Integer>read("$.daysPastDue")).isZero();
-        jdbc.update("UPDATE loan SET disbursed_at = now() - interval '1 month 10 days' WHERE id = ?", loan);
+        // The payout happened in the past, before the event that makes the schedule is sent.
+        transaction.executeWithoutResult(status -> {
+            settle(payoutId(), PaymentKind.PAYOUT, true, NET);
+            entities.flush();
+            jdbc.update("UPDATE loan SET disbursed_at = now() - interval '1 month 10 days' WHERE id = ?", loan);
+        });
+        awaitSchedule();
         assertThat(get(applicant, "/api/v1/loans/" + loan).<Integer>read("$.daysPastDue")).isBetween(8, 12);
         settle(UUID.randomUUID(), PaymentKind.REPAYMENT, true, new BigDecimal("45840"));
         Response paid = get(applicant, "/api/v1/loans/" + loan);
@@ -183,6 +195,41 @@ class LoanServicingTest extends IntegrationTest {
     }
 
     @Test
+    void thePayoutOpensThreeAccountsWithTheirSchedulesOnce() {
+        String path = "/api/v1/loans/" + loan;
+        assertThat(get(analyst, path + "/accounts").<List<Object>>read("$")).isEmpty();
+        assertThat(get(applicant, path).<String>read("$.accountId")).isNull();
+        assertThatThrownBy(() -> service.openAccounts(loan)).hasMessageContaining("not paid out");
+        activate();
+        service.openAccounts(loan);
+        String event = "{\"loanId\": \"%s\"}".formatted(loan);
+        kafka.send(Topics.LOAN_DISBURSED, loan.toString(), event).join();
+
+        Response staff = get(analyst, path + "/accounts");
+        assertThat(staff.<List<String>>read("$[*].holder")).containsExactly("BORROWER", "LENDER", "ORIGINATOR");
+        List<String> ids = staff.read("$[*].accountId");
+        assertThat(ids.get(0)).matches("BOR-\\d{8}");
+        String number = ids.get(0).substring(4);
+        assertThat(ids).containsExactly("BOR-" + number, "LEN-" + number, "ORG-" + number);
+        for (int month = 0; month < 12; month++) {
+            BigDecimal[] amounts = new BigDecimal[3];
+            for (int account = 0; account < 3; account++) {
+                amounts[account] = new BigDecimal(
+                        staff.<String>read("$[%d].schedule[%d].amount".formatted(account, month)));
+            }
+            assertThat(amounts[1].add(amounts[2])).as("month %d", month + 1).isEqualByComparingTo(amounts[0]);
+        }
+        assertThat(staff.<String>read("$[0].schedule[0].amount")).isEqualTo("45840.00");
+        assertThat(staff.<String>read("$[2].schedule[0].amount")).isEqualTo("0.00");
+
+        Response own = get(applicant, path + "/accounts");
+        assertThat(own.<List<String>>read("$[*].accountId")).containsExactly(ids.get(0));
+        assertThat(get(applicant, path).<String>read("$.accountId")).isEqualTo(ids.get(0));
+        assertThat(get(approver, path + "/lender-schedule").<String>read("$.accountId")).isEqualTo(ids.get(1));
+        assertThat(get(IDENTITY.token("stranger", "APPLICANT"), path + "/accounts").status()).isEqualTo(404);
+    }
+
+    @Test
     void theLenderScheduleIsForStaffAndTransactionsAreForTheBorrowerAndStaff() {
         String path = "/api/v1/loans/" + loan;
         String stranger = IDENTITY.token("stranger", "APPLICANT");
@@ -203,6 +250,13 @@ class LoanServicingTest extends IntegrationTest {
     private void activate() {
         settle(payoutId(), PaymentKind.PAYOUT, true, NET);
         assertThat(status()).isEqualTo("ACTIVE");
+        awaitSchedule();
+    }
+
+    /** The schedule comes a moment after the payout, through Kafka. */
+    private void awaitSchedule() {
+        await().atMost(Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
+                "SELECT count(*) FROM loan_account WHERE loan_id = ?", Integer.class, loan) == 3);
     }
 
     private void settle(UUID payment, PaymentKind kind, boolean succeeded, BigDecimal amount) {
