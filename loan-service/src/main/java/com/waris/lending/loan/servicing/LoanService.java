@@ -16,6 +16,7 @@ import java.util.UUID;
 import com.waris.lending.loan.application.LoanApplicationService;
 import com.waris.lending.loan.audit.AuditAction;
 import com.waris.lending.loan.audit.AuditLog;
+import com.waris.lending.loan.ledger.Booking;
 import com.waris.lending.loan.ledger.Ledger;
 import com.waris.lending.loan.ledger.Posting;
 import com.waris.lending.loan.offer.LoanOffer;
@@ -49,7 +50,11 @@ public class LoanService {
     private final AuditLog audit;
     private final Clock clock;
 
-    record Statement(Loan loan, LoanOffer offer, BigDecimal principalOutstanding, BigDecimal totalPaid) {
+    record Statement(Loan loan, LoanSchedule schedule, BigDecimal principalOutstanding, BigDecimal totalPaid) {
+    }
+
+    /** The loan from the lender's side: what should arrive, and every booking so far. */
+    record LenderBook(LoanSchedule schedule, List<Booking> bookings) {
     }
 
     /** The borrower names the offer they read. Acceptance starts the payout. */
@@ -80,11 +85,24 @@ public class LoanService {
 
     @Transactional(readOnly = true)
     public Statement statement(Actor actor, UUID loanId) {
-        Loan loan = loans.findById(loanId)
-                .filter(found -> actor.isStaff() || found.getBorrowerId().equals(actor.id()))
-                .orElseThrow(() -> DomainException.notFound("Loan not found"));
-        return new Statement(loan, offers.forApplication(loan.getApplicationId()),
-                ledger.balance(loanId, LOAN_PRINCIPAL), totalPaid(loan));
+        Loan loan = visible(actor, loanId);
+        BigDecimal totalPaid = totalPaid(loan);
+        return new Statement(loan, schedule(loan, totalPaid), ledger.balance(loanId, LOAN_PRINCIPAL), totalPaid);
+    }
+
+    /** The money that moved on a loan, newest first. */
+    @Transactional(readOnly = true)
+    public List<Booking> transactions(Actor actor, UUID loanId) {
+        return ledger.bookings(visible(actor, loanId).getId());
+    }
+
+    @Transactional(readOnly = true)
+    public LenderBook lenderBook(Actor actor, UUID loanId) {
+        if (!actor.isStaff()) {
+            throw DomainException.forbidden("Only staff can see the lender's schedule");
+        }
+        Loan loan = visible(actor, loanId);
+        return new LenderBook(schedule(loan, totalPaid(loan)), ledger.bookings(loanId));
     }
 
     /** The loan that came from an application, for its borrower and for staff. */
@@ -152,6 +170,16 @@ public class LoanService {
             loan.close();
         }
         audit(loan, AuditAction.REPAYMENT_RECEIVED, before);
+    }
+
+    private Loan visible(Actor actor, UUID loanId) {
+        return loans.findById(loanId)
+                .filter(found -> actor.isStaff() || found.getBorrowerId().equals(actor.id()))
+                .orElseThrow(() -> DomainException.notFound("Loan not found"));
+    }
+
+    private LoanSchedule schedule(Loan loan, BigDecimal totalPaid) {
+        return LoanSchedule.of(loan, offers.forApplication(loan.getApplicationId()), totalPaid);
     }
 
     /** Everything the borrower has paid, from the ledger. */

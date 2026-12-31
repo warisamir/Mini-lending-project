@@ -3,7 +3,10 @@ package com.waris.lending.loan.ledger;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -46,6 +49,28 @@ public class Ledger {
             }
         }
         return true;
+    }
+
+    /** Every transaction of a loan, newest first. */
+    @Transactional(readOnly = true)
+    public List<Booking> bookings(UUID loanId) {
+        Map<Long, Booking> bookings = new LinkedHashMap<>();
+        jdbc.sql("""
+                SELECT t.id, t.kind, t.reference, t.booked_at, e.account, e.debit - e.credit AS change
+                FROM ledger_transaction t JOIN ledger_entry e ON e.transaction_id = t.id
+                WHERE t.loan_id = ? ORDER BY t.id DESC, e.id""")
+                .param(loanId).query(row -> {
+                    long id = row.getLong("id");
+                    Booking booking = bookings.get(id);
+                    if (booking == null) {
+                        booking = new Booking(id, row.getString("kind"), row.getString("reference"),
+                                row.getTimestamp("booked_at").toInstant(), new EnumMap<>(Account.class));
+                        bookings.put(id, booking);
+                    }
+                    booking.changes().merge(Account.valueOf(row.getString("account")), row.getBigDecimal("change"),
+                            BigDecimal::add);
+                });
+        return List.copyOf(bookings.values());
     }
 
     /** Debits minus credits. */

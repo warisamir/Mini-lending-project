@@ -18,14 +18,13 @@ export function Applications() {
         {({ items }) => items.length === 0
           ? <p className="empty">You have not applied yet. An application takes about ten minutes, and you can save it as a draft.</p>
           : (
-            <ul className="cards">
+            <ul className="entries">
               {items.map((item) => (
                 <li key={item.id}>
                   <Link to={`/app/applications/${item.id}`}>
+                    <span><strong>{item.businessName}</strong><small>Started {day(item.createdAt)}</small></span>
+                    <span>{rupees(item.requestedAmount)}<small>{plural(item.tenorMonths, 'month')}</small></span>
                     <Status of={item.status} />
-                    <strong>{rupees(item.requestedAmount)}</strong>
-                    <span>{item.businessName}</span>
-                    <small>{plural(item.tenorMonths, 'month')}, started {day(item.createdAt)}</small>
                   </Link>
                 </li>
               ))}

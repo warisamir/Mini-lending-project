@@ -15,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("lending.policy")
 public record LendingPolicy(
         @NotBlank String version,
+        @NotBlank String productName,
         @NotNull @Positive BigDecimal minAmount,
         @NotNull @Positive BigDecimal maxAmount,
         @Min(1) int minTenorMonths,

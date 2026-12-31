@@ -30,10 +30,9 @@ export function Home() {
           <div className="hero-words">
             <h1>A loan you can see the bottom of</h1>
             <p className="lead">
-              Working capital for Indian businesses. Every month is one step down, and every rupee of the cost is on
-              show before you sign.
+              Working capital for Indian businesses. You see every rupee of the cost before you sign.
             </p>
-            <Link className="button main big" to="/app/applications/new">Apply for a loan</Link>
+            <Link className="button main" to="/app/applications/new">Apply for a loan</Link>
           </div>
           <Stepwell steps={plan} largest={TERMS.maxAmount} walk
             label={`${rupees(amount)} repaid in ${months} monthly steps of about ${rupees(Math.round(instalment))}`} />

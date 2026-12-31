@@ -386,3 +386,12 @@ Format:
 - Decision: Vercel hosts only the website with made-up data (`npm run build-demo`, `web/vercel.json`). It has no login, no server and no real data; what a visitor types stays in their browser tab. Every page says that it is a demo and not a real lender, and search engines are told to leave it out.
 - Not there: the services, the databases, Kafka and Keycloak. They cannot run on Vercel and must stay on servers in India.
 - Status: active
+
+## D-043: One page for a running loan
+- Date: 2026-12-31
+- Decision: a loan has one page for borrower and staff: summary, borrower schedule, transactions, contract and product. Staff also get the lender schedule. Our own business is the only lender.
+- Added: `GET /api/v1/loans/{id}/transactions` (borrower and staff), `GET /api/v1/loans/{id}/lender-schedule` (staff only, 403 for others), `GET /api/v1/product` (any signed-in user). The loan statement now splits each instalment into loan part and interest, with what has arrived.
+- Nothing new is stored. Received amounts and lender totals come from the ledger, so both sides always show the same money. Failed payments are not in the ledger and so not in the list.
+- The product is the reviewed settings file, read only. A contract keeps its own terms and version. Changing prices from a screen would need a second person's approval and stored versions.
+- Limits: no signed agreement document, no legal name of the lender, and the way out during the cooling-off time is not built. A partner lender would need its own share of each instalment, its own ledger accounts and payouts.
+- Status: active

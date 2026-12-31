@@ -137,6 +137,8 @@ export interface Offer {
   totalRepayable: string
   coolingOffDays: number
   grievanceContact: string
+  policyVersion: string
+  createdAt: string
   expiresAt: string
   schedule: { number: number; principal: string; interest: string; total: string }[]
 }
@@ -155,7 +157,71 @@ export interface Statement {
   principalOutstanding: string
   totalPaid: string
   daysPastDue: number
-  instalments: { number: number; dueOn: string; amount: string; paid: boolean }[]
+  acceptedAt: string
+  disbursedAt: string | null
+  instalments: Instalment[]
+}
+
+export interface Instalment {
+  number: number
+  dueOn: string
+  principal: string
+  interest: string
+  amount: string
+  received: string
+  balanceAfter: string
+  paid: boolean
+  late: boolean
+}
+
+export interface Transaction {
+  id: number
+  kind: 'DISBURSEMENT' | 'REPAYMENT'
+  reference: string
+  bookedAt: string
+  amount: string
+  principal: string
+  interest: string
+  fee: string
+  tax: string
+  overpaid: string
+}
+
+export interface LenderSchedule {
+  paidOut: string
+  received: string
+  principalOutstanding: string
+  interestEarned: string
+  feeEarned: string
+  taxToPay: string
+  owedToBorrower: string
+  receipts: {
+    number: number
+    dueOn: string
+    principalDue: string
+    interestDue: string
+    principalReceived: string
+    interestReceived: string
+    stillDue: string
+    late: boolean
+  }[]
+}
+
+export interface Product {
+  name: string
+  version: string
+  minAmount: string
+  maxAmount: string
+  minTenorMonths: number
+  maxTenorMonths: number
+  annualRate: string
+  processingFeePercent: string
+  feeTaxPercent: string
+  minMonthsInBusiness: number
+  minAnnualTurnover: string
+  maxPercentOfTurnover: string
+  coolingOffDays: number
+  offerValidDays: number
 }
 
 export interface PolicyAnswer {

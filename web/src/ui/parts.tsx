@@ -86,6 +86,16 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   )
 }
 
+/** Details that most readers do not need at first. The summary must say when something inside needs a look. */
+export function Fold({ summary, open = false, children }: { summary: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="fold" open={open}>
+      <summary>{summary}</summary>
+      {children}
+    </details>
+  )
+}
+
 /** Asks for a written reason before something that is recorded for good. */
 export function ReasonForm({ label, actions, busy, onSend }: {
   label: string

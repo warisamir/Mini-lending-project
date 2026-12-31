@@ -50,17 +50,40 @@ public record RepaymentPlan(List<Instalment> instalments) {
     }
 
     public Split split(BigDecimal totalPaid) {
-        BigDecimal left = totalPaid;
         BigDecimal interest = BigDecimal.ZERO;
         BigDecimal principal = BigDecimal.ZERO;
+        for (Received received : receive(totalPaid)) {
+            interest = interest.add(received.interest());
+            principal = principal.add(received.principal());
+        }
+        return new Split(interest, principal, totalPaid.subtract(interest).subtract(principal));
+    }
+
+    /** What has been paid towards one instalment. */
+    public record Received(Instalment instalment, BigDecimal interest, BigDecimal principal) {
+
+        public BigDecimal total() {
+            return interest.add(principal);
+        }
+
+        /** An instalment counts as paid only when it is covered in full. */
+        public boolean isPaid() {
+            return total().compareTo(instalment.total()) == 0;
+        }
+
+    }
+
+    /** The same division as {@link #split}, for each instalment. */
+    public List<Received> receive(BigDecimal totalPaid) {
+        BigDecimal left = totalPaid;
+        List<Received> received = new ArrayList<>();
         for (Instalment instalment : instalments) {
             BigDecimal toInterest = left.min(instalment.interest());
             BigDecimal toPrincipal = left.subtract(toInterest).min(instalment.principal());
-            interest = interest.add(toInterest);
-            principal = principal.add(toPrincipal);
+            received.add(new Received(instalment, toInterest, toPrincipal));
             left = left.subtract(toInterest).subtract(toPrincipal);
         }
-        return new Split(interest, principal, left);
+        return received;
     }
 
     /**

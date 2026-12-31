@@ -3,7 +3,7 @@ import type { Agent, GovernanceReport, Scorecard } from '../api/types'
 import { useSession } from '../auth/session'
 import { moment, plural, words } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
-import { Button, ErrorNote, Loading, ReasonForm, Section, useAction } from '../ui/parts'
+import { Button, ErrorNote, Fold, Loading, ReasonForm, Section, useAction } from '../ui/parts'
 
 const WORK: Record<string, string> = {
   INTAKE: 'Turns messages into a draft application', DOCUMENT: 'Reads statements, returns and certificates',
@@ -31,12 +31,12 @@ export function Agents() {
             <ul className="agents">
               {items.filter((item) => item.blocked !== NOT_BUILT && item.blocked !== NO_AI).map((item) => <AgentCard key={item.agent} agent={item} reload={agents.reload} />)}
             </ul>
-            <Section title="Done by fixed checks, without AI">
+            <Fold summary="Done by fixed checks, without AI">
               <Planned agents={items.filter((item) => item.blocked === NO_AI)} />
-            </Section>
-            <Section title="Not built yet">
+            </Fold>
+            <Fold summary="Not built yet">
               <Planned agents={items.filter((item) => item.blocked === NOT_BUILT)} />
-            </Section>
+            </Fold>
           </>
         )}
       </Loading>

@@ -148,6 +148,16 @@ wait_for '"totalPaid":"45840.00"'
 sleep 2
 wait_for '"totalPaid":"45840.00"'
 echo "ok: a repayment sent twice is taken once"
+[[ "$body" == *'"interest":"7500.00"'*'"balanceAfter":"461660.00"'* ]] || fail "borrower schedule: $body"
+loans="${api%/applications}/loans/$loan"
+call 200 "$applicant" GET "$loans/transactions"
+[[ "$body" == *'"kind":"REPAYMENT"'*'"kind":"DISBURSEMENT"'*'"amount":"488200.00"'* ]] || fail "transactions: $body"
+call 403 "$applicant" GET "$loans/lender-schedule"
+call 200 "$analyst" GET "$loans/lender-schedule"
+[[ "$body" == *'"received":"45840.00"'*'"interestEarned":"7500.00"'* ]] || fail "lender schedule: $body"
+call 200 "$applicant" GET "${api%/applications}/product"
+[[ "$body" == *'"version":"pilot-draft-1"'* ]] || fail "product: $body"
+echo "ok: borrower and lender see their schedules, the transactions and the product"
 
 # There is no AI model in this test, so staff must get the clauses themselves.
 policy="${api%/applications}/policy/questions" question='{"question":"What is the largest loan amount?"}'

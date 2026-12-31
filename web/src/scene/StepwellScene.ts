@@ -6,7 +6,7 @@ import {
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { PlanStep } from '../lib/plan'
 
-const NIGHT = 0x0e1238
+const PAGE = 0xffffff
 const TURN = Math.PI * 1.72
 const INNER = 1.05
 const OUTER = 3.35
@@ -73,7 +73,7 @@ export class StepwellScene {
     this.scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture
     this.scene.environmentIntensity = 0.42
     environment.dispose()
-    this.scene.fog = new Fog(NIGHT, 14, 30)
+    this.scene.fog = new Fog(PAGE, 14, 30)
     this.lights()
 
     const water = new Mesh(new CircleGeometry(POOL, 96),

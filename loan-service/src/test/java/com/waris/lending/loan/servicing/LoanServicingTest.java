@@ -149,6 +149,57 @@ class LoanServicingTest extends IntegrationTest {
         assertThat(paid.<Boolean>read("$.instalments[1].paid")).isFalse();
     }
 
+    @Test
+    void bothSchedulesAndTheTransactionsTellTheSameStory() {
+        String path = "/api/v1/loans/" + loan;
+        assertThat(get(applicant, path + "/transactions").<List<Object>>read("$")).isEmpty();
+        assertThat(get(analyst, path + "/lender-schedule").<List<Object>>read("$.receipts")).isEmpty();
+        activate();
+        settle(UUID.randomUUID(), PaymentKind.REPAYMENT, true, new BigDecimal("8000"));
+
+        Response borrower = get(applicant, path);
+        assertThat(borrower.<String>read("$.instalments[0].principal")).isEqualTo("38340.00");
+        assertThat(borrower.<String>read("$.instalments[0].interest")).isEqualTo("7500.00");
+        assertThat(borrower.<String>read("$.instalments[0].received")).isEqualTo("8000.00");
+        assertThat(borrower.<Boolean>read("$.instalments[0].paid")).isFalse();
+        assertThat(borrower.<String>read("$.instalments[0].balanceAfter")).isEqualTo("461660.00");
+        assertThat(borrower.<String>read("$.instalments[11].balanceAfter")).isEqualTo("0.00");
+
+        Response lender = get(approver, path + "/lender-schedule");
+        assertThat(lender.<String>read("$.receipts[0].interestReceived")).isEqualTo("7500.00");
+        assertThat(lender.<String>read("$.receipts[0].principalReceived")).isEqualTo("500.00");
+        assertThat(lender.<String>read("$.receipts[0].stillDue")).isEqualTo("37840.00");
+        assertThat(lender.<String>read("$.paidOut")).isEqualTo("488200.00");
+        assertThat(lender.<String>read("$.received")).isEqualTo("8000.00");
+        assertThat(lender.<String>read("$.principalOutstanding")).isEqualTo("499500.00");
+        assertThat(lender.<String>read("$.interestEarned")).isEqualTo("7500.00");
+        assertThat(lender.<String>read("$.feeEarned")).isEqualTo("10000.00");
+        assertThat(lender.<String>read("$.taxToPay")).isEqualTo("1800.00");
+
+        Response transactions = get(applicant, path + "/transactions");
+        assertThat(transactions.<List<String>>read("$[*].kind")).containsExactly("REPAYMENT", "DISBURSEMENT");
+        assertThat(transactions.<List<String>>read("$[*].amount")).containsExactly("8000.00", "488200.00");
+        assertThat(transactions.<String>read("$[1].fee")).isEqualTo("10000.00");
+    }
+
+    @Test
+    void theLenderScheduleIsForStaffAndTransactionsAreForTheBorrowerAndStaff() {
+        String path = "/api/v1/loans/" + loan;
+        String stranger = IDENTITY.token("stranger", "APPLICANT");
+        assertThat(get(applicant, path + "/lender-schedule").status()).isEqualTo(403);
+        assertThat(get(stranger, path + "/lender-schedule").status()).isEqualTo(403);
+        assertThat(get(stranger, path + "/transactions").status()).isEqualTo(404);
+        assertThat(get(analyst, path + "/transactions").status()).isEqualTo(200);
+    }
+
+    @Test
+    void theProductAndTheContractNameTheSameVersion() {
+        Response product = get(applicant, "/api/v1/product");
+        assertThat(product.<String>read("$.name")).isEqualTo("Working capital loan");
+        assertThat(get(applicant, application + "/offer").<String>read("$.policyVersion"))
+                .isEqualTo(product.read("$.version"));
+    }
+
     private void activate() {
         settle(payoutId(), PaymentKind.PAYOUT, true, NET);
         assertThat(status()).isEqualTo("ACTIVE");

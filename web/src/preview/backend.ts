@@ -116,17 +116,29 @@ export function sampleStore(): Store {
   }
 }
 
-function offerFor({ application }: Entry): Offer {
+/** The same search as RepaymentPlan.java: the rate at which the instalments are worth what was received. */
+function yearlyCost(instalments: number[], net: number): number {
+  let [low, high] = [0, 1]
+  for (let step = 0; step < 60; step++) {
+    const middle = (low + high) / 2
+    const worth = instalments.reduce((total, one, index) => total + one / (1 + middle) ** (index + 1), 0)
+    if (worth > net) low = middle
+    else high = middle
+  }
+  return low * 1200
+}
+
+function offerFor({ application, loan }: Entry): Offer {
   const amount = Number(application.requestedAmount)
   const plan = examplePlan(amount, application.tenorMonths)
   const interest = plan.reduce((sum, step) => sum + step.interest, 0)
   const fee = (amount * TERMS.feePercent) / 100
   return {
     offerId: 1, loanAmount: money(amount), processingFee: money(fee), taxOnFee: money((fee * TERMS.feeTaxPercent) / 100),
-    netDisbursed: money(received(amount)), annualInterestRate: '18.00', annualPercentageRate: '22.63',
+    netDisbursed: money(received(amount)), annualInterestRate: '18.00', annualPercentageRate: money(yearlyCost(plan.map((step) => step.principal + step.interest), received(amount))),
     tenorMonths: application.tenorMonths, instalment: money(plan[0]!.principal + plan[0]!.interest),
     totalInterest: money(interest), totalRepayable: money(amount + interest), coolingOffDays: 3,
-    grievanceContact: 'Not appointed yet', expiresAt: ago(-5),
+    grievanceContact: 'Not appointed yet', policyVersion: 'pilot-draft-1', createdAt: loan ? ago(81) : ago(2), expiresAt: ago(-5),
     schedule: plan.map((step, index) => ({
       number: index + 1, principal: money(step.principal), interest: money(step.interest), total: money(step.principal + step.interest),
     })),
@@ -184,12 +196,49 @@ function handle(store: Store, userId: string, address: string, { method = 'GET',
       return undefined
     }
     const { paid } = owner.loan
+    const rows = offer.schedule.map((one) => {
+      const dueOn = new Date(Date.parse(owner.loan!.acceptedAt) + one.number * 30 * 86_400_000).toISOString()
+      const balance = Number(offer.loanAmount) - offer.schedule.slice(0, one.number).reduce((total, part) => total + Number(part.principal), 0)
+      return { ...one, dueOn, balanceAfter: money(Math.abs(balance)), paid: one.number <= paid, late: false }
+    })
+    if (part === 'transactions') {
+      const none = { principal: '0.00', interest: '0.00', fee: '0.00', tax: '0.00', overpaid: '0.00' }
+      return [
+        { ...none, id: 1, kind: 'DISBURSEMENT', reference: 'payment:sample-payout', bookedAt: owner.loan.acceptedAt, amount: offer.netDisbursed, principal: offer.loanAmount, fee: offer.processingFee, tax: offer.taxOnFee },
+        ...rows.slice(0, paid).map((one) => ({
+          ...none, id: one.number + 1, kind: 'REPAYMENT', reference: `payment:sample-${one.number}`, amount: one.total,
+          principal: one.principal, interest: one.interest, bookedAt: one.dueOn < now ? one.dueOn : now,
+        })),
+      ].reverse()
+    }
+    if (part === 'lender-schedule') {
+      if (!staff) throw new Refused(403, "Only staff can see the lender's schedule")
+      const received = rows.slice(0, paid)
+      const all = (key: 'principal' | 'interest' | 'total') => received.reduce((total, one) => total + Number(one[key]), 0)
+      return {
+        paidOut: offer.netDisbursed, received: money(all('total')), principalOutstanding: money(Number(offer.loanAmount) - all('principal')),
+        interestEarned: money(all('interest')), feeEarned: offer.processingFee, taxToPay: offer.taxOnFee, owedToBorrower: '0.00',
+        receipts: rows.map((one) => ({
+          number: one.number, dueOn: one.dueOn, principalDue: one.principal, interestDue: one.interest, late: one.late,
+          principalReceived: one.paid ? one.principal : '0.00', interestReceived: one.paid ? one.interest : '0.00',
+          stillDue: one.paid ? '0.00' : one.total,
+        })),
+      }
+    }
     const cleared = offer.schedule.slice(0, paid)
     const sum = (key: 'principal' | 'total') => cleared.reduce((total, one) => total + Number(one[key]), 0)
     return {
       id: loanId, status: owner.loan.status, principalOutstanding: money(Number(offer.loanAmount) - sum('principal')),
       totalPaid: money(sum('total')), daysPastDue: 0,
-      instalments: offer.schedule.map((one) => ({ number: one.number, amount: one.total, paid: one.number <= paid, dueOn: ago(80 - one.number * 30) })),
+      acceptedAt: owner.loan.acceptedAt, disbursedAt: owner.loan.acceptedAt,
+      instalments: rows.map(({ total, ...one }) => ({ ...one, amount: total, received: one.paid ? total : '0.00' })),
+    }
+  }
+  if (area === 'product') {
+    return {
+      name: 'Working capital loan', version: 'pilot-draft-1', currency: 'INR', minAmount: money(TERMS.minAmount), maxAmount: money(TERMS.maxAmount),
+      minTenorMonths: TERMS.minMonths, maxTenorMonths: TERMS.maxMonths, annualRate: '18.00', processingFeePercent: '2.00', feeTaxPercent: '18.00',
+      minMonthsInBusiness: 24, minAnnualTurnover: '1000000', maxPercentOfTurnover: '20', coolingOffDays: 3, offerValidDays: 7,
     }
   }
   if (area === 'policy') {

@@ -27,12 +27,13 @@ export async function previewSignIn(): Promise<Session> {
 export function PreviewBar() {
   return (
     <div className="preview-bar">
-      <strong>Demo, not a real lender. All data is made up, so please enter no real details.</strong>
-      <span>Look as:</span>
-      {PEOPLE.map((one) => (
-        <button type="button" key={one.role} aria-pressed={one.role === person().role}
-          onClick={() => { sessionStorage.setItem(WHO, one.role); window.location.assign('/app') }}>{one.name}</button>
-      ))}
+      <strong>Demo, not a real lender. Enter no real details.</strong>
+      <label>
+        View as{' '}
+        <select value={person().role} onChange={(event) => { sessionStorage.setItem(WHO, event.target.value); window.location.assign('/app') }}>
+          {PEOPLE.map((one) => <option key={one.role} value={one.role}>{one.name}</option>)}
+        </select>
+      </label>
       <button type="button" onClick={() => { sessionStorage.removeItem(KEEP); window.location.reload() }}>Start over</button>
     </div>
   )

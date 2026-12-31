@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.util.Random;
 
 import com.waris.lending.loan.offer.RepaymentPlan.Instalment;
+import com.waris.lending.loan.offer.RepaymentPlan.Received;
 import org.junit.jupiter.api.Test;
 
 class RepaymentPlanTest {
@@ -43,6 +44,11 @@ class RepaymentPlanTest {
             var part = plan.split(paid);
             assertThat(part.interest().add(part.principal())).as("nothing is lost").isEqualByComparingTo(paid);
             assertThat(part.excess()).isZero();
+            var received = plan.receive(paid);
+            assertThat(received.stream().map(Received::total).reduce(BigDecimal.ZERO, BigDecimal::add))
+                    .isEqualByComparingTo(paid);
+            assertThat(received.stream().filter(one -> !one.isPaid() && one.total().signum() > 0).count())
+                    .as("at most one instalment is paid in part").isLessThanOrEqualTo(1);
             var all = plan.split(owed.add(BigDecimal.TEN));
             assertThat(all.principal()).isEqualByComparingTo(principal);
             assertThat(all.interest()).isEqualByComparingTo(plan.totalInterest());

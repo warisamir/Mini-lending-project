@@ -40,7 +40,8 @@ class OfferController {
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal instalment,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalInterest,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalRepayable, int coolingOffDays,
-            String grievanceContact, Instant expiresAt, List<InstalmentView> schedule) {
+            String grievanceContact, String policyVersion, Instant createdAt, Instant expiresAt,
+            List<InstalmentView> schedule) {
 
         static KeyFacts of(LoanOffer offer, String grievanceContact) {
             BigDecimal principal = RepaymentPlan.money(offer.getPrincipal());
@@ -49,7 +50,8 @@ class OfferController {
                     RepaymentPlan.money(offer.getFeeTax()), RepaymentPlan.money(offer.getNetDisbursed()),
                     RepaymentPlan.money(offer.getAnnualRate()), RepaymentPlan.money(offer.getApr()),
                     offer.getTenorMonths(), RepaymentPlan.money(offer.getInstalment()), interest,
-                    principal.add(interest), offer.getCoolingOffDays(), grievanceContact, offer.getExpiresAt(),
+                    principal.add(interest), offer.getCoolingOffDays(), grievanceContact,
+                    offer.getPolicyVersion(), offer.getCreatedAt(), offer.getExpiresAt(),
                     offer.plan().instalments().stream().map(part -> new InstalmentView(part.number(),
                             part.principal(), part.interest(), part.total())).toList());
         }

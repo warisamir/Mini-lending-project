@@ -1,8 +1,8 @@
 import { ApiError, ask, type Call, type Transport } from './client'
 import type {
   Agent, Analysis, Application, ApplicationDetails, AuditEvent, Checks, Consent, ConsentAction, ConsentPurpose, DocumentKind,
-  Eligibility, GovernanceReport, Loan, LoanDocument, Memo, Offer, Outcome, Page, PolicyAnswer, Proposal, Scorecard,
-  Statement, Verdict,
+  Eligibility, GovernanceReport, LenderSchedule, Loan, LoanDocument, Memo, Offer, Outcome, Page, PolicyAnswer, Product, Proposal, Scorecard,
+  Statement, Transaction, Verdict,
 } from './types'
 
 /** Every server call that the screens make. */
@@ -60,6 +60,9 @@ export function lendingApi(transport: Transport) {
     accept: (id: string, offerId: number) => post<Loan>(`${of(id)}/offer/accept`, { offerId, keyFactsRead: true }),
     loan: (id: string) => maybe(read<Loan>(`${of(id)}/loan`)),
     statement: (loanId: string) => read<Statement>(`/loans/${loanId}`),
+    transactions: (loanId: string) => read<Transaction[]>(`/loans/${loanId}/transactions`),
+    lenderSchedule: (loanId: string) => read<LenderSchedule>(`/loans/${loanId}/lender-schedule`),
+    product: () => read<Product>('/product'),
     retryPayout: (loanId: string) => post<Loan>(`/loans/${loanId}/retry-disbursement`),
     /** The same key for the same click: a repeat after a lost answer is not a second payment. */
     repay: (loanId: string, amount: string, key: string) =>

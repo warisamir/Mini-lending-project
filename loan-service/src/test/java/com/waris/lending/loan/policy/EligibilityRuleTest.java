@@ -12,7 +12,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class EligibilityRuleTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 30);
-    private static final LendingPolicy POLICY = new LendingPolicy("test", new BigDecimal("50000"),
+    private static final LendingPolicy POLICY = new LendingPolicy("test", "Test loan", new BigDecimal("50000"),
             new BigDecimal("1000000"), 3, 24, 24, new BigDecimal("1000000"), new BigDecimal("20"),
             new BigDecimal("18"), new BigDecimal("2"), new BigDecimal("18"), 3, 7, "test");
 

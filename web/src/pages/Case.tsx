@@ -4,7 +4,7 @@ import type { Application, AuditEvent, Checks, Eligibility, Fact, Loan, LoanDocu
 import { useSession } from '../auth/session'
 import { day, moment, plural, rupees, spoken, words } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
-import { Button, ErrorNote, Facts, Loading, ReasonForm, Section, Status, useAction } from '../ui/parts'
+import { Button, ErrorNote, Facts, Fold, Loading, ReasonForm, Section, Status, useAction } from '../ui/parts'
 
 interface CaseFile {
   application: Application
@@ -73,7 +73,7 @@ function NextStep({ file, reload }: { file: CaseFile; reload: () => Promise<void
   const then = (name: string, action: () => Promise<unknown>) => void run(name, async () => { await action(); await reload() })
   return (
     <div className="next">
-      <h2>What to do now</h2>
+      <h2>Next step</h2>
       <ErrorNote error={error} />
       {status === 'SUBMITTED' && (analyst
         ? <><p>Nobody is working on this yet.</p><Button busy={busy !== null} onClick={() => then('start', () => api.startReview(id))}>Start review</Button></>
@@ -106,6 +106,7 @@ function NextStep({ file, reload }: { file: CaseFile; reload: () => Promise<void
           <>
             <p>The borrower accepted the offer.</p>
             <Status of={loan.status} />
+            <Link className="button quiet" to={`/app/desk/${id}/loan`}>Open the loan</Link>
             {loan.status === 'DISBURSEMENT_FAILED' && approver && (
               <Button busy={busy !== null} onClick={() => then('retry', () => api.retryPayout(loan.id))}>Try the payout again</Button>
             )}
@@ -170,19 +171,21 @@ function ReadingTable({ reading }: { reading: Reading }) {
     /BALANCE|CREDITS|DEBITS|TURNOVER/.test(name) ? rupees(value) : /START|END|DATE/.test(name) ? day(value) : value
   return (
     <>
-      <div className="scroll">
-        <table>
-          <thead><tr><th>Found by AI</th><th>Value</th><th>Words in the document</th></tr></thead>
-          <tbody>
-            {reading.fields.map((field) => (
-              <tr key={field.name}>
-                <td>{words(field.name)}</td><td>{show(field.name, field.value)}</td>
-                <td><q>{field.quote}</q><small>{field.page.replace('-', ' ')}</small></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Fold summary={`${plural(reading.fields.length, 'value')} found by AI`}>
+        <div className="scroll">
+          <table>
+            <thead><tr><th>Found by AI</th><th>Value</th><th>Words in the document</th></tr></thead>
+            <tbody>
+              {reading.fields.map((field) => (
+                <tr key={field.name}>
+                  <td>{words(field.name)}</td><td>{show(field.name, field.value)}</td>
+                  <td><q>{field.quote}</q><small>{field.page.replace('-', ' ')}</small></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Fold>
       {reading.missing.length > 0 && <p className="note">Not found: {reading.missing.map(words).join(', ')}.</p>}
       {reading.warnings.map((warning) => <p key={warning} className="note bad">{warning}.</p>)}
     </>
@@ -193,9 +196,13 @@ function ChecksSection({ file, reload }: { file: CaseFile; reload: () => Promise
   const { api, roles } = useSession()
   const { busy, error, run } = useAction()
   const { checks } = file
+  const { identity = [], cashFlow = [], signals = [], related = [] } = checks?.findings ?? {}
+  const all = [...signals, ...cashFlow, ...identity]
+  const concerns = all.filter((fact) => fact.kind === 'CONCERN')
+  const rest = all.filter((fact) => fact.kind !== 'CONCERN')
   const canRun = file.application.status === 'IN_REVIEW' && roles.includes('ANALYST')
   return (
-    <Section title="Business, cash flow and warning signs" aside={canRun && (
+    <Section title="Checks" aside={canRun && (
       <Button look="quiet" busy={busy !== null} onClick={() => run('checks', async () => {
         await api.runChecks(file.application.id)
         await reload()
@@ -204,11 +211,16 @@ function ChecksSection({ file, reload }: { file: CaseFile; reload: () => Promise
       <ErrorNote error={error} />
       {!checks ? <p className="empty">Compares names and tax numbers, follows every bank transaction and looks for signs of a changed document.</p> : (
         <>
-          <h3>Is it the same business?</h3>
-          <FactList facts={checks.findings.identity} />
-          <h3>Money in and out</h3>
-          {checks.findings.cashFlow.length === 0 ? <p className="empty">There is no readable bank statement.</p>
-            : <FactList facts={checks.findings.cashFlow} />}
+          {concerns.length > 0 ? <FactList facts={concerns} /> : <p className="empty">No warning signs in what could be checked.</p>}
+          {related.length > 0 && (
+            <p>
+              Compare with{' '}
+              {related.map((other, index) => (
+                <span key={other}>{index > 0 && ', '}<Link to={`/app/desk/${other}`}>application {other.slice(0, 8)}</Link></span>
+              ))}
+            </p>
+          )}
+          {cashFlow.length === 0 && <p className="note">There is no readable bank statement.</p>}
           {checks.analysis ? (
             <div className="memo">
               <p className="lead">{checks.analysis.summary}</p>
@@ -218,19 +230,8 @@ function ChecksSection({ file, reload }: { file: CaseFile; reload: () => Promise
               </div>
               <small>Written by AI from the figures above. It does not decide anything.</small>
             </div>
-          ) : checks.findings.cashFlow.length > 0 && <p className="note">No AI explanation. {checks.noAnalysis}.</p>}
-          <h3>Warning signs</h3>
-          <FactList facts={checks.findings.signals} />
-          {checks.findings.related.length > 0 && (
-            <div className="note bad">
-              Compare with
-              <ul>
-                {checks.findings.related.map((other) => (
-                  <li key={other}><Link to={`/app/desk/${other}`}>application {other.slice(0, 8)}</Link></li>
-                ))}
-              </ul>
-            </div>
-          )}
+          ) : cashFlow.length > 0 && <p className="note">No AI explanation. {checks.noAnalysis}.</p>}
+          {rest.length > 0 && <Fold summary={plural(rest.length, 'other finding')}><FactList facts={rest} /></Fold>}
           <small>Checked {moment(checks.createdAt)}. A warning sign can have an honest reason, so a person decides.</small>
         </>
       )}
@@ -251,6 +252,7 @@ function MemoSection({ file, reload }: { file: CaseFile; reload: () => Promise<v
   const { busy, error, run } = useAction()
   const [fresh, setFresh] = useState<Memo | null>(null)
   const memo = fresh ?? file.memo
+  const risky = memo?.facts.filter((fact) => fact.kind === 'CONCERN').length ?? 0
   const canDraft = file.application.status === 'IN_REVIEW' && roles.includes('ANALYST')
   return (
     <Section title="Facts and memo" aside={canDraft && (
@@ -274,7 +276,9 @@ function MemoSection({ file, reload }: { file: CaseFile; reload: () => Promise<v
         </div>
       )}
       {memo && (
-        <FactList facts={memo.facts} />
+        <Fold open={!memo.memo} summary={`${plural(memo.facts.length, 'fact')}${risky > 0 ? `, ${risky} to look at` : ''}`}>
+          <FactList facts={memo.facts} />
+        </Fold>
       )}
     </Section>
   )
@@ -295,11 +299,13 @@ function History({ events }: { events: AuditEvent[] }) {
   const who = (actor: string) => (actor === userId ? 'you' : actor.startsWith('system:') ? 'the system' : `user ${actor.slice(0, 8)}`)
   return (
     <Section title="History" aside={<small>Cannot be changed</small>}>
-      <ol className="history">
-        {events.map((event, index) => (
-          <li key={index}><span>{words(event.action)}</span><small>{who(event.actorId)}, {moment(event.occurredAt)}</small></li>
-        ))}
-      </ol>
+      <Fold summary={plural(events.length, 'event')}>
+        <ol className="history">
+          {events.map((event, index) => (
+            <li key={index}><span>{words(event.action)}</span><small>{who(event.actorId)}, {moment(event.occurredAt)}</small></li>
+          ))}
+        </ol>
+      </Fold>
     </Section>
   )
 }

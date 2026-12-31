@@ -6,6 +6,7 @@ const LINKS: { to: string; text: string; roles: Role[] }[] = [
   { to: '/app/applications', text: 'My applications', roles: ['APPLICANT'] },
   { to: '/app/desk', text: 'Review desk', roles: ['ANALYST', 'APPROVER'] },
   { to: '/app/policy', text: 'Ask the policy', roles: ['ANALYST', 'APPROVER'] },
+  { to: '/app/product', text: 'Product', roles: ['ANALYST', 'APPROVER'] },
   { to: '/app/agents', text: 'AI agents', roles: ['AI_OWNER'] },
 ]
 
@@ -27,6 +28,7 @@ export function Shell() {
       <a className="skip" href="#content">Skip to content</a>
       <header className="bar">
         <Wordmark />
+        <small className="pilot">Pilot, made-up details only</small>
         <nav aria-label="Main">
           {linksFor(roles).map((link) => <NavLink key={link.to} to={link.to}>{link.text}</NavLink>)}
         </nav>
@@ -35,8 +37,8 @@ export function Shell() {
           <button type="button" className="plain-link" onClick={signOut}>Sign out</button>
         </div>
       </header>
-      <p className="pilot">Pilot: use made-up details only. Payments are simulated and no money moves.</p>
       <main id="content"><Outlet /></main>
+      <footer>Payments are simulated and no money moves.</footer>
     </div>
   )
 }

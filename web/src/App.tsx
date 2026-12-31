@@ -8,7 +8,9 @@ import { Applications, NewApplication } from './pages/Applications'
 import { Case } from './pages/Case'
 import { Desk } from './pages/Desk'
 import { Home } from './pages/Home'
+import { LoanPage } from './pages/LoanPage'
 import { Policy } from './pages/Policy'
+import { Product } from './pages/Product'
 import { linksFor, Shell } from './ui/Shell'
 
 export type SignIn = () => Promise<Session>
@@ -26,10 +28,13 @@ export function App({ signIn, extra }: { signIn: SignIn; extra?: ReactNode }) {
               <Route path="applications" element={<Applications />} />
               <Route path="applications/new" element={<NewApplication />} />
               <Route path="applications/:id" element={<ApplicationPage />} />
+              <Route path="applications/:id/loan" element={<LoanPage />} />
             </Route>
             <Route element={<Only roles={['ANALYST', 'APPROVER']} />}>
               <Route path="desk" element={<Desk />} />
               <Route path="desk/:id" element={<Case />} />
+              <Route path="desk/:id/loan" element={<LoanPage staff />} />
+              <Route path="product" element={<Product />} />
               <Route path="policy" element={<Policy />} />
             </Route>
             <Route element={<Only roles={['AI_OWNER']} />}>

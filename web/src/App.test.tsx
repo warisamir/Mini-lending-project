@@ -68,7 +68,7 @@ describe('a borrower', () => {
     const user = open('/app/applications/a2', 'APPLICANT')
     const accept = await screen.findByRole<HTMLButtonElement>('button', { name: 'Accept the loan' })
     expect(accept.disabled).toBe(true)
-    expect(screen.getByText('22.63%')).toBeTruthy()
+    expect(screen.getByText(/^\d\d\.\d\d%$/)).toBeTruthy()
     await user.click(screen.getByRole('checkbox', { name: /I have read these key facts/ }))
     await user.click(accept)
     expect(await screen.findByText('0 of 18')).toBeTruthy()
@@ -79,6 +79,45 @@ describe('a borrower', () => {
     expect(await screen.findByText('2 of 9')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /^Pay / }))
     expect(await screen.findByText('3 of 9')).toBeTruthy()
+  })
+})
+
+it('works out the same yearly cost as the server for the made-up loans', async () => {
+  store.entries[1]!.application.requestedAmount = '500000.00'
+  store.entries[1]!.application.tenorMonths = 12
+  const offer = await lendingApi(previewTransport(store, 'preview-APPLICANT')).offer('a2')
+  expect(offer!.annualPercentageRate).toBe('22.63')
+})
+
+describe('the loan page', () => {
+  it('shows a borrower the schedule, transactions, contract and product, but not the lender side', async () => {
+    const user = open('/app/applications/a4', 'APPLICANT')
+    await user.click(await screen.findByRole('link', { name: /Schedule, transactions/ }))
+    await user.click(await screen.findByRole('button', { name: 'Borrower schedule' }))
+    expect(await screen.findAllByText('Paid', { selector: '.status' })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Lender schedule' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Transactions' }))
+    expect(await screen.findByText('Loan paid out')).toBeTruthy()
+    expect(screen.getAllByText('Repayment')).toHaveLength(2)
+    await user.click(screen.getByRole('button', { name: 'Contract' }))
+    expect(screen.getByText(/There is no signed agreement yet/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Product' }))
+    expect(await screen.findByText('Working capital loan')).toBeTruthy()
+  })
+
+  it('shows staff the lender schedule and no button to pay', async () => {
+    const user = open('/app/desk/a4', 'ANALYST')
+    await user.click(await screen.findByRole('link', { name: 'Open the loan' }))
+    expect(await screen.findByText('2 of 9')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Pay / })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Lender schedule' }))
+    expect(await screen.findByText('Interest earned')).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Interest received' })).toBeTruthy()
+  })
+
+  it('falls back to the summary when a borrower asks for the lender tab', async () => {
+    open('/app/applications/a4/loan?tab=lender', 'APPLICANT')
+    expect(await screen.findByRole('heading', { name: 'Loan details' })).toBeTruthy()
   })
 })
 

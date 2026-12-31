@@ -73,6 +73,7 @@ lending.agents:
 lending:
   policy:
     version: pilot-draft-1
+    product-name: Working capital loan
     min-amount: 50000
     max-amount: 1000000
     min-tenor-months: 3
