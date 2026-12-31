@@ -67,7 +67,7 @@ class AgentController {
         Actor.from(token).require(Role.AI_OWNER);
         return Arrays.stream(AgentId.values()).map(id -> agents.stream().filter(agent -> agent.id() == id).findFirst()
                 .map(agent -> new AgentView(id, agent.version(), agent.model(), gate.whyBlocked(agent).orElse(null)))
-                .orElse(new AgentView(id, null, null, "Not built yet"))).toList();
+                .orElse(new AgentView(id, null, null, id.needsNoModel() ? "Runs as fixed checks, without AI" : "Not built yet"))).toList();
     }
 
     @PostMapping("/{id}/evaluations")

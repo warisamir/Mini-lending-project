@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -39,6 +40,16 @@ class DocumentAndMemoTest extends IntegrationTest {
             Total Debits : 28,40,500.00
             Total Credits : 30,75,250.00
             Closing Balance : 3,54,750.00""";
+
+    private static final String TRANSACTIONS = """
+            Account Name : %s
+            Opening Balance : 1,20,000.00
+            01/04/2025 RENT 20,000.00 1,00,000.00
+            03/04/2025 NEFT ACME TRADERS 15,000.00 1,15,000.00
+            04/04/2025 POWER 10,000.00 1,05,000.00
+            05/04/2025 NEFT BHARAT STORES 20,000.00 1,25,000.00
+            06/04/2025 WAGES 18,000.00 1,07,000.00
+            08/04/2025 NEFT CITY MART 18,000.00 1,25,000.00""";
 
     @TestConfiguration(proxyBeanMethods = false)
     static class FakeModel {
@@ -171,7 +182,7 @@ class DocumentAndMemoTest extends IntegrationTest {
         Response facts = post(ANALYST, path + "/memo", null);
         assertThat(facts.<String>read("$.status")).as(facts.body()).isEqualTo("FACTS_ONLY");
         assertThat(facts.<List<String>>read("$.facts[?(@.kind=='CONCERN')].id"))
-                .containsExactly("gst-annual-return-unread", "registration-certificate-missing");
+                .containsExactly("gst-annual-return-unread", "registration-certificate-missing", "cash-unread");
         assertThat(facts.body()).contains("Rs 61,34,000", "matches the application").doesNotContain("SHARMA");
 
         FakeModel.answer = DocumentAndMemoTest::carefulMemo;
@@ -186,6 +197,71 @@ class DocumentAndMemoTest extends IntegrationTest {
         assertThat(post(applicant, path + "/memo", null).status()).isEqualTo(403);
         assertThat(get(ANALYST, path + "/audit-events").<List<String>>read("$[*].action")).contains("DOCUMENT_UPLOADED",
                 "DOCUMENT_READ_BY_AI", "MEMO_DRAFTED_BY_AI");
+    }
+
+    @Test
+    void theChecksOfAReviewAreForStaffAndNeedNoModel() {
+        upload(applicant, "BANK_STATEMENT", Pdf.of(TRANSACTIONS.formatted("SHARMA TEXTILES PVT LTD")));
+        upload(applicant, "GST_ANNUAL_RETURN", Pdf.of("Sharma Textiles Private Limited\nGSTIN 27AAPFU0939F1ZV"));
+        String checks = path + "/checks";
+        startReview();
+        assertThat(get(ANALYST, checks).status()).isEqualTo(404);
+        assertThat(post(applicant, checks, null).status()).isEqualTo(403);
+        assertThat(post(IDENTITY.token("chitra", "APPROVER"), checks, null).status()).isEqualTo(403);
+
+        Response found = post(ANALYST, checks, null);
+        assertThat(found.status()).as(found.body()).isEqualTo(200);
+        assertThat(found.<List<String>>read("$.findings.identity[*].id")).containsExactly("bank-statement-name",
+                "gst-annual-return-name", "gstin", "pan-type", "official-registers");
+        assertThat(found.<List<String>>read("$.findings.identity[?(@.kind=='CONCERN')].id")).containsExactly("pan-type");
+        assertThat(found.<List<String>>read("$.findings.signals[*].id")).containsExactly("signals-none");
+        assertThat(found.<String>read("$.noAnalysis")).contains("not allowed AI");
+        assertThat(found.body()).doesNotContain("AAPFU0939F");
+        assertThat(FakeModel.SEEN).isEmpty();
+
+        consent("AI_DOCUMENT_ANALYSIS", "GRANTED");
+        assertThat(post(ANALYST, checks, null).<String>read("$.noAnalysis")).contains("evaluation");
+        FakeModel.answer = DocumentAndMemoTest::carefulExplanation;
+        release("CASH_FLOW");
+        FakeModel.SEEN.clear();
+        Response explained = post(ANALYST, checks, null);
+        assertThat(explained.<List<String>>read("$.analysis.findings[*].citations[*]")).as(explained.body())
+                .contains("cash-balance");
+        assertThat(FakeModel.SEEN).singleElement().asString().doesNotContainIgnoringCase("sharma")
+                .doesNotContain("ACME", "\"concern\"");
+        assertThat(get(IDENTITY.token("chitra", "APPROVER"), checks).body()).isEqualTo(explained.body());
+        assertThat(get(applicant, checks).status()).isEqualTo(403);
+        assertThat(get(ANALYST, path + "/audit-events").<List<String>>read("$[*].action")).contains("REVIEW_CHECKS_RUN");
+        for (String statement : List.of("UPDATE review_check SET findings = ''", "DELETE FROM document_fingerprint")) {
+            assertThatThrownBy(() -> jdbc.update(statement)).rootCause().hasMessageContaining("permission denied");
+        }
+    }
+
+    @Test
+    void findsAStatementThatSomeoneElseAlreadyUsed() {
+        String amount = "7" + System.nanoTime() % 1_000_000 + ".00";
+        String text = TRANSACTIONS + "\n09/04/2025 LATE FEE " + amount + " "
+                + new BigDecimal("125000.00").subtract(new BigDecimal(amount)).toPlainString();
+        byte[] original = Pdf.of(text.formatted("VERMA STEEL"));
+        upload(applicant, "BANK_STATEMENT", original);
+        String first = path.substring(path.lastIndexOf('/') + 1);
+        String firstApplicant = applicant;
+
+        draft();
+        upload(applicant, "BANK_STATEMENT", Pdf.of(text.formatted("SHARMA TEXTILES PVT LTD")));
+        upload(applicant, "BANK_STATEMENT", original);
+        startReview();
+        assertThat(post(ANALYST, path + "/checks", null).<List<String>>read("$.findings.related"))
+                .as("a draft of someone else stays private").isEmpty();
+
+        String second = path;
+        path = "/api/v1/applications/" + first;
+        applicant = firstApplicant;
+        startReview();
+        Response found = post(ANALYST, second + "/checks", null);
+        assertThat(found.<List<String>>read("$.findings.signals[*].id")).as(found.body())
+                .containsExactly("signal-same-file", "signal-same-transactions");
+        assertThat(found.<List<String>>read("$.findings.related")).containsExactly(first);
     }
 
     private void release(String name) {
@@ -255,6 +331,20 @@ class DocumentAndMemoTest extends IntegrationTest {
         values.forEach((name, value) -> found.add(Map.of("name", name, "page", "page-1", "quote", STATEMENT.lines()
                 .filter(line -> line.contains(value)).findFirst().orElse("Closing Balance : " + value), "value", value)));
         return output(DocumentKind.BANK_STATEMENT, found);
+    }
+
+    /** One finding for each fact that is not only a detail, in the words of the fact. */
+    private static String carefulExplanation(String data) {
+        JsonMapper json = new JsonMapper();
+        JsonNode input = json.readTree(data.substring(data.indexOf('{'), data.lastIndexOf('}') + 1));
+        List<Object> findings = new ArrayList<>();
+        for (JsonNode fact : input.path("facts")) {
+            if (!fact.path("kind").asString().equals("PLAIN")) {
+                findings.add(Map.of("text", fact.path("text"), "citations", List.of(fact.path("id"))));
+            }
+        }
+        return json.writeValueAsString(Map.of("findings", findings, "questions", List.of(), "summary",
+                input.path("facts").path(0).path("text")));
     }
 
     /** Adds an empty entry for each value that was not found. */

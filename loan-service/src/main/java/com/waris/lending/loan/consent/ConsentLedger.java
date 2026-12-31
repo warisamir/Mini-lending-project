@@ -40,7 +40,20 @@ public class ConsentLedger {
     }
 
     @Transactional(readOnly = true)
+    public boolean isActive(UUID applicationId, ConsentPurpose purpose) {
+        return missing(applicationId, EnumSet.of(purpose)).isEmpty();
+    }
+
+    @Transactional(readOnly = true)
     public void requireActive(UUID applicationId, Set<ConsentPurpose> needed) {
+        Set<ConsentPurpose> missing = missing(applicationId, needed);
+        if (!missing.isEmpty()) {
+            throw DomainException.consentRequired("The applicant has not given permission for: "
+                    + missing.stream().map(ConsentPurpose::description).collect(Collectors.joining(", ")));
+        }
+    }
+
+    private Set<ConsentPurpose> missing(UUID applicationId, Set<ConsentPurpose> needed) {
         Set<ConsentPurpose> missing = EnumSet.copyOf(needed);
         for (ConsentEvent event : history(applicationId)) {
             if (event.getAction() == ConsentAction.GRANTED) {
@@ -49,10 +62,7 @@ public class ConsentLedger {
                 missing.add(event.getPurpose());
             }
         }
-        if (!missing.isEmpty()) {
-            throw DomainException.consentRequired("The applicant has not given permission for: "
-                    + missing.stream().map(ConsentPurpose::description).collect(Collectors.joining(", ")));
-        }
+        return missing;
     }
 
 }

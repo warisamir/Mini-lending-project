@@ -91,7 +91,7 @@ class GovernanceTest extends IntegrationTest {
 
     @Test
     void runsWhileSwitchedOffAreFoundButNotOnesThatWereEnding() {
-        AgentId agent = AgentId.INTAKE;
+        AgentId agent = AgentId.CASH_FLOW;
         long version = released(agent, DAY);
         switched(agent, false, HOUR);
         run(agent, version, Outcome.ACCEPTED, GOOD, 10, HOUR.minusMinutes(2));
@@ -170,13 +170,13 @@ class GovernanceTest extends IntegrationTest {
         assertThat(post(analyst, path, null).status()).isEqualTo(403);
         assertThat(get(analyst, path + "/latest").status()).isEqualTo(403);
 
-        long version = agents.register(sample(AgentId.CASH_FLOW));
-        run(AgentId.CASH_FLOW, version, Outcome.ACCEPTED, GOOD, 10, HOUR);
+        long version = agents.register(sample(AgentId.INTAKE));
+        run(AgentId.INTAKE, version, Outcome.ACCEPTED, GOOD, 10, HOUR);
         String owner = IDENTITY.token("owner", "AI_OWNER");
         Response report = post(owner, path, null);
         assertThat(report.status()).as(report.body()).isEqualTo(201);
         assertThat(report.<List<String>>read(
-                "$.findings[?(@.agent=='CASH_FLOW' && @.kind=='UNAPPROVED_VERSION')].recommendation")).singleElement()
+                "$.findings[?(@.agent=='INTAKE' && @.kind=='UNAPPROVED_VERSION')].recommendation")).singleElement()
                 .asString().contains("Switch the agent off");
         assertThat(get(owner, path + "/latest").body()).isEqualTo(report.body());
     }

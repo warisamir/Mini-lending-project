@@ -109,6 +109,10 @@ call 422 "$analyst" POST "/$id/documents/$document/analysis"
 call 201 "$applicant" POST "/$id/consents" '{"purpose":"AI_DOCUMENT_ANALYSIS","action":"GRANTED","noticeVersion":"1"}'
 call 200 "$analyst" POST "/$id/documents/$document/analysis"
 [[ "$body" == *'"status":"MANUAL"'* ]] || fail "analysis without a model: $body"
+call 200 "$analyst" POST "/$id/checks"
+[[ "$body" == *'"id":"cash-unread"'* && "$body" == *'"id":"signals-none"'* && "$body" == *'"analysis":null'* ]] ||
+    fail "review checks: $body"
+call 403 "$applicant" GET "/$id/checks"
 call 200 "$analyst" POST "/$id/memo"
 [[ "$body" == *'"status":"FACTS_ONLY"'* && "$body" == *'"id":"bank-statement-unread"'* ]] || fail "memo facts: $body"
 echo "ok: a document is uploaded and read safely, and staff get the facts without an AI model"

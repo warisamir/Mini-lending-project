@@ -23,6 +23,9 @@ class DocumentStore {
             String fields) {
     }
 
+    record Reuse(Fingerprint.Kind kind, UUID applicationId) {
+    }
+
     record Sealed(byte[] bytes, String keyId) {
     }
 
@@ -47,6 +50,27 @@ class DocumentStore {
                 .params(id, applicationId, kind.name(), sha256, size, pages, hasText, keyId, content, pageText,
                         uploadedBy, now())
                 .update() == 1;
+    }
+
+    void addFingerprints(UUID documentId, List<Fingerprint> fingerprints) {
+        for (Fingerprint one : fingerprints) {
+            jdbc.sql("INSERT INTO document_fingerprint (document_id, kind, value) VALUES (?, ?, ?)")
+                    .params(documentId, one.kind().name(), one.value()).update();
+        }
+    }
+
+    /** Drafts are left out: staff may not know about them. They count once they are submitted. */
+    List<Reuse> reused(UUID applicationId) {
+        return jdbc.sql("""
+                SELECT DISTINCT theirs.kind, other.id AS application_id
+                FROM loan_application own
+                JOIN loan_document document ON document.application_id = own.id
+                JOIN document_fingerprint mine ON mine.document_id = document.id
+                JOIN document_fingerprint theirs ON theirs.value = mine.value AND theirs.kind = mine.kind
+                JOIN loan_document found ON found.id = theirs.document_id
+                JOIN loan_application other ON other.id = found.application_id
+                WHERE own.id = ? AND other.applicant_id <> own.applicant_id AND other.status <> 'DRAFT'
+                ORDER BY theirs.kind, other.id""").param(applicationId).query(Reuse.class).list();
     }
 
     /** Newest first. */

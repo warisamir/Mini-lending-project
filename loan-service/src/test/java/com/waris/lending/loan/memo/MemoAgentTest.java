@@ -4,9 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 
+import com.waris.lending.loan.agent.Point;
 import com.waris.lending.loan.memo.MemoAgent.Input;
 import com.waris.lending.loan.memo.MemoAgent.Output;
-import com.waris.lending.loan.memo.MemoAgent.Point;
+import com.waris.lending.loan.shared.Fact;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

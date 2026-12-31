@@ -99,6 +99,15 @@ describe('staff', () => {
     expect(screen.queryByRole('button', { name: /Confirm/ })).toBeNull()
   })
 
+  it('run the checks and get a link to the application that shares a document', async () => {
+    const user = open('/app/desk/a6', 'ANALYST')
+    await user.click(await screen.findByRole('button', { name: 'Run the checks' }))
+    expect(await screen.findByText(/also appears in 1 application of someone else/)).toBeTruthy()
+    expect(screen.getByText(/overdrawn after transactions on 4 days/)).toBeTruthy()
+    await user.click(screen.getByRole('link', { name: 'application a7' }))
+    expect(await screen.findByRole('heading', { name: 'Nair Spices' })).toBeTruthy()
+  })
+
   it('confirm as a second person', async () => {
     const user = open('/app/desk/a7', 'APPROVER')
     await user.type(await screen.findByLabelText('What you checked'), 'Statement and rules')

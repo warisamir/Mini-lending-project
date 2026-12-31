@@ -7,12 +7,14 @@ import { Button, ErrorNote, Loading, ReasonForm, Section, useAction } from '../u
 
 const WORK: Record<string, string> = {
   INTAKE: 'Turns messages into a draft application', DOCUMENT: 'Reads statements, returns and certificates',
-  BUSINESS_VERIFICATION: 'Compares names, dates and registrations', CASH_FLOW: 'Studies money in and out',
-  FRAUD_SIGNALS: 'Looks for signs of a forged document', POLICY: 'Answers questions about the rules',
+  BUSINESS_VERIFICATION: 'Compares names and tax numbers', CASH_FLOW: 'Studies money in and out',
+  FRAUD_SIGNALS: 'Looks for signs of a changed or reused document', POLICY: 'Answers questions about the rules',
   CREDIT_MEMO: 'Drafts strengths, risks and questions', COMPLIANCE_REVIEW: 'Checks what the borrower was told',
   SERVICING: 'Drafts reminders', BORROWER_SUPPORT: 'Answers borrowers',
 }
 const NOT_BUILT = 'Not built yet'
+/** Exact checks in code: nothing to test, approve or switch off. */
+const NO_AI = 'Runs as fixed checks, without AI'
 
 export function Agents() {
   const { api } = useSession()
@@ -27,17 +29,26 @@ export function Agents() {
         {(items) => (
           <>
             <ul className="agents">
-              {items.filter((item) => item.blocked !== NOT_BUILT).map((item) => <AgentCard key={item.agent} agent={item} reload={agents.reload} />)}
+              {items.filter((item) => item.blocked !== NOT_BUILT && item.blocked !== NO_AI).map((item) => <AgentCard key={item.agent} agent={item} reload={agents.reload} />)}
             </ul>
+            <Section title="Done by fixed checks, without AI">
+              <Planned agents={items.filter((item) => item.blocked === NO_AI)} />
+            </Section>
             <Section title="Not built yet">
-              <ul className="planned">
-                {items.filter((item) => item.blocked === NOT_BUILT).map((item) => <li key={item.agent}><strong>{words(item.agent)}</strong> {WORK[item.agent]}</li>)}
-              </ul>
+              <Planned agents={items.filter((item) => item.blocked === NOT_BUILT)} />
             </Section>
           </>
         )}
       </Loading>
     </>
+  )
+}
+
+function Planned({ agents }: { agents: Agent[] }) {
+  return (
+    <ul className="planned">
+      {agents.map((item) => <li key={item.agent}><strong>{words(item.agent)}</strong> {WORK[item.agent]}</li>)}
+    </ul>
   )
 }
 

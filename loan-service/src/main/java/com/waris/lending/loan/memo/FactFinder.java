@@ -14,14 +14,15 @@ import com.waris.lending.loan.document.DocumentKind;
 import com.waris.lending.loan.document.DocumentReading;
 import com.waris.lending.loan.document.DocumentService.Uploaded;
 import com.waris.lending.loan.document.FieldName;
-import com.waris.lending.loan.memo.Fact.Kind;
 import com.waris.lending.loan.policy.EligibilityCheck;
 import com.waris.lending.loan.policy.EligibilityRule;
+import com.waris.lending.loan.shared.Fact;
+import com.waris.lending.loan.shared.Fact.Kind;
 import com.waris.lending.loan.shared.Rupees;
 
 /**
  * Turns an application and its documents into numbered facts. Every calculation and comparison is here, so the model only
- * has to put them into words. Names are compared here and never shown to the model.
+ * has to put them into words.
  */
 final class FactFinder {
 
@@ -39,13 +40,16 @@ final class FactFinder {
         this.application = application;
     }
 
-    static List<Fact> find(LoanApplication application, EligibilityCheck check, List<Uploaded> documents) {
+    /** @param checks what the checks of the business, its cash flow and its documents found */
+    static List<Fact> find(LoanApplication application, EligibilityCheck check, List<Uploaded> documents,
+            List<Fact> checks) {
         var finder = new FactFinder(application);
         finder.application();
         finder.rules(check);
         for (DocumentKind kind : DocumentKind.values()) {
             finder.documents(kind, documents.stream().filter(document -> document.kind() == kind).toList());
         }
+        finder.facts.addAll(checks);
         return List.copyOf(finder.facts);
     }
 
@@ -103,7 +107,6 @@ final class FactFinder {
     }
 
     private void bankStatement(String id, DocumentReading reading) {
-        name(id, reading, FieldName.ACCOUNT_HOLDER);
         Optional<LocalDate> start = reading.date(FieldName.PERIOD_START);
         Optional<LocalDate> end = reading.date(FieldName.PERIOD_END);
         Optional<BigDecimal> credits = reading.amount(FieldName.TOTAL_CREDITS);
@@ -125,7 +128,6 @@ final class FactFinder {
     }
 
     private void gstReturn(String id, DocumentReading reading) {
-        name(id, reading, FieldName.BUSINESS_NAME);
         reading.amount(FieldName.ANNUAL_TURNOVER)
                 .ifPresent(turnover -> turnover(id + "-turnover", "The GST annual return"
                         + reading.text(FieldName.FINANCIAL_YEAR).map(year -> " for " + year).orElse("")
@@ -133,7 +135,6 @@ final class FactFinder {
     }
 
     private void certificate(String id, DocumentReading reading) {
-        name(id, reading, FieldName.BUSINESS_NAME);
         reading.date(FieldName.REGISTRATION_DATE).ifPresent(date -> {
             boolean later = date.isAfter(application.getOperatingSince());
             add(new Fact(id + "-date", "The business was registered on " + date
@@ -150,15 +151,6 @@ final class FactFinder {
         add(new Fact(id, text + (tooLow ? ". That is a concern: " + declared + " is more than " + TOLERANCE_PERCENT
                 + "% above it." : ". This supports " + declared + "."),
                 tooLow ? Kind.CONCERN : Kind.GOOD));
-    }
-
-    private void name(String id, DocumentReading reading, FieldName field) {
-        reading.text(field).ifPresent(name -> {
-            boolean same = normal(name).equals(normal(application.getBusinessName()));
-            add(new Fact(id + "-name", "The name on the " + words(reading.kind())
-                    + (same ? " matches the application." : " is not the business name in the application."),
-                    same ? Kind.GOOD : Kind.CONCERN));
-        });
     }
 
     private void fact(String id, String text) {
@@ -187,13 +179,6 @@ final class FactFinder {
 
     private static String slug(Enum<?> value) {
         return value.name().toLowerCase(Locale.ROOT).replace('_', '-');
-    }
-
-    /** The same name can be written in several ways, such as "M/s. Sharma Textiles Pvt. Ltd." */
-    private static String normal(String name) {
-        return name.toLowerCase(Locale.ROOT).replaceAll("^\\s*m/s\\.?\\s*", "").replace("&", " and ")
-                .replaceAll("[^\\p{L}\\p{M}\\p{N}]+", " ").replaceAll("\\bpvt\\b", "private")
-                .replaceAll("\\bltd\\b", "limited").strip();
     }
 
 }

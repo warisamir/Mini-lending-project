@@ -55,6 +55,14 @@ public class DocumentService {
     public record Uploaded(UUID id, DocumentKind kind, Optional<DocumentReading> reading) {
     }
 
+    /** The text of a document. It can hold personal data, so it must not leave the service. */
+    public record Original(DocumentKind kind, List<String> pages) {
+    }
+
+    /** Applications of other people that share something with this one. */
+    public record Reused(List<UUID> file, List<UUID> transactions, List<UUID> pan) {
+    }
+
     /** Either a reading, or the reason why a person must read the document. */
     record Analysis(DocumentReading reading, String manualReason) {
     }
@@ -70,16 +78,19 @@ public class DocumentService {
         UUID id = UUID.randomUUID();
         byte[] content = cipher.encrypt(file, id + "/content");
         byte[] text = cipher.encrypt(json.writeValueAsBytes(pages), id + "/text");
+        String sha256 = sha256(file);
+        List<Fingerprint> fingerprints = Fingerprint.of(kind, sha256, pages, cipher);
         boolean hasText = pages.stream().anyMatch(page -> !page.isBlank());
         return transaction.execute(status -> {
             LoanApplication application = requireOpen(actor, applicationId);
             if (store.list(applicationId).size() >= MAX_DOCUMENTS) {
                 throw DomainException.conflict("An application can have at most " + MAX_DOCUMENTS + " documents");
             }
-            if (!store.add(id, applicationId, kind, sha256(file), file.length, pages.size(), hasText, keyId, content,
+            if (!store.add(id, applicationId, kind, sha256, file.length, pages.size(), hasText, keyId, content,
                     text, actor.id())) {
                 throw DomainException.conflict("This file is already uploaded");
             }
+            store.addFingerprints(id, fingerprints);
             record(actor, application, AuditAction.DOCUMENT_UPLOADED);
             return find(applicationId, id);
         });
@@ -109,10 +120,7 @@ public class DocumentService {
         if (!row.hasText()) {
             return new Analysis(null, "The document is a scan without readable text");
         }
-        var sealed = store.pageText(id);
-        List<String> pages = json.readValue(cipher.decrypt(sealed.bytes(), sealed.keyId(), id + "/text"),
-                new TypeReference<List<String>>() {
-                });
+        List<String> pages = pages(id);
         var result = runner.run(agent, agent.prepare(DocumentAgent.Input.of(row.kind(), pages)), applicationId);
         if (result instanceof ManualReview<DocumentAgent.Output> refused) {
             return new Analysis(null, refused.reason());
@@ -130,6 +138,29 @@ public class DocumentService {
     public List<Uploaded> documents(UUID applicationId) {
         return store.list(applicationId).stream()
                 .map(row -> new Uploaded(row.id(), row.kind(), store.reading(row))).toList();
+    }
+
+    /** For other parts of loan-service, which check access themselves. Newest first, without scans. */
+    public List<Original> originals(UUID applicationId) {
+        return store.list(applicationId).stream().filter(DocumentStore.Row::hasText)
+                .map(row -> new Original(row.kind(), pages(row.id()))).toList();
+    }
+
+    public Reused reused(UUID applicationId) {
+        List<DocumentStore.Reuse> all = store.reused(applicationId);
+        return new Reused(of(Fingerprint.Kind.FILE, all), of(Fingerprint.Kind.TRANSACTIONS, all),
+                of(Fingerprint.Kind.PAN, all));
+    }
+
+    private static List<UUID> of(Fingerprint.Kind kind, List<DocumentStore.Reuse> all) {
+        return all.stream().filter(one -> one.kind() == kind).map(DocumentStore.Reuse::applicationId).toList();
+    }
+
+    private List<String> pages(UUID id) {
+        var sealed = store.pageText(id);
+        return json.readValue(cipher.decrypt(sealed.bytes(), sealed.keyId(), id + "/text"),
+                new TypeReference<List<String>>() {
+                });
     }
 
     Optional<DocumentReading> reading(DocumentStore.Row row) {

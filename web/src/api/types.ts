@@ -76,6 +76,12 @@ export interface Eligibility {
   checkedAt: string
 }
 
+export interface Fact {
+  id: string
+  text: string
+  kind: 'GOOD' | 'PLAIN' | 'CONCERN'
+}
+
 export interface MemoPoint {
   text: string
   citations: string[]
@@ -85,8 +91,16 @@ export interface Memo {
   status: 'DRAFTED' | 'FACTS_ONLY'
   reason: string | null
   memo: { strengths: MemoPoint[]; risks: MemoPoint[]; questions: MemoPoint[]; summary: string } | null
-  facts: { id: string; text: string; kind: 'GOOD' | 'PLAIN' | 'CONCERN' }[]
+  facts: Fact[]
   createdAt: string | null
+}
+
+export interface Checks {
+  /** `related`: applications of other people that share a file, transactions or a PAN with this one. */
+  findings: { identity: Fact[]; cashFlow: Fact[]; signals: Fact[]; related: string[] }
+  analysis: { findings: MemoPoint[]; questions: MemoPoint[]; summary: string } | null
+  noAnalysis: string | null
+  createdAt: string
 }
 
 export type Outcome = 'APPROVE' | 'REJECT'
@@ -155,7 +169,7 @@ export interface Agent {
   agent: string
   version: string | null
   model: string | null
-  /** Null when the agent works on real applications. */
+  /** Why it does not work on real applications with AI, or null. */
   blocked: string | null
 }
 

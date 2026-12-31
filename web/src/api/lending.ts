@@ -1,6 +1,6 @@
 import { ApiError, ask, type Call, type Transport } from './client'
 import type {
-  Agent, Analysis, Application, ApplicationDetails, AuditEvent, Consent, ConsentAction, ConsentPurpose, DocumentKind,
+  Agent, Analysis, Application, ApplicationDetails, AuditEvent, Checks, Consent, ConsentAction, ConsentPurpose, DocumentKind,
   Eligibility, GovernanceReport, Loan, LoanDocument, Memo, Offer, Outcome, Page, PolicyAnswer, Proposal, Scorecard,
   Statement, Verdict,
 } from './types'
@@ -46,6 +46,8 @@ export function lendingApi(transport: Transport) {
     startReview: (id: string) => act(`${of(id)}/start-review`),
     eligibility: (id: string) => maybe(read<Eligibility>(`${of(id)}/eligibility-checks/latest`)),
     checkEligibility: (id: string) => post<Eligibility>(`${of(id)}/eligibility-checks`),
+    checks: (id: string) => maybe(read<Checks>(`${of(id)}/checks`)),
+    runChecks: (id: string) => post<Checks>(`${of(id)}/checks`),
     memo: (id: string) => maybe(read<Memo>(`${of(id)}/memo`)),
     draftMemo: (id: string) => post<Memo>(`${of(id)}/memo`),
     proposal: (id: string) => maybe(read<Proposal>(`${of(id)}/proposals/current`)),

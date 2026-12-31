@@ -1,7 +1,6 @@
 import type { Call, Transport } from '../api/client'
 import type {
-  Agent, Application, ApplicationDetails, AuditEvent, Consent, Eligibility, LoanDocument, Loan, Memo, Offer, Proposal,
-  Reading,
+  Agent, Application, ApplicationDetails, AuditEvent, Checks, Consent, Eligibility, Fact, Loan, LoanDocument, Memo, Offer, Proposal, Reading,
 } from '../api/types'
 import { examplePlan, received, TERMS } from '../lib/plan'
 
@@ -12,6 +11,7 @@ interface Entry {
   consents: Consent[]
   documents: LoanDocument[]
   eligibility: Eligibility | null
+  checks: Checks | null
   memo: Memo | null
   proposal: Proposal | null
   history: AuditEvent[]
@@ -25,6 +25,31 @@ export interface Store {
 
 const money = (value: number) => value.toFixed(2)
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+
+const fact = (id: string, kind: Fact['kind'], text: string): Fact => ({ id, kind, text })
+
+const sampleChecks: Checks = {
+  findings: {
+    identity: [
+      fact('bank-statement-name', 'GOOD', 'The name on the bank statement matches the application.'),
+      fact('pan-type', 'GOOD', 'The PAN in the documents is of the kind that an LLP has.'),
+      fact('official-registers', 'PLAIN', 'Nobody has looked the business up in the official registers yet. A person has to do that.'),
+    ],
+    cashFlow: [
+      fact('cash-totals', 'PLAIN', 'Rs 23,50,000 (23.5 lakh) came in and Rs 21,80,000 (21.8 lakh) went out.'),
+      fact('cash-months', 'GOOD', 'In the 4 full months, Rs 3,90,000 (3.9 lakh) came in per month on average. The weakest was 2026-07 with Rs 3,10,000 (3.1 lakh), 79.5% of the average.'),
+      fact('cash-balance', 'CONCERN', 'The account was overdrawn after transactions on 4 days, at worst by Rs 38,000.'),
+    ],
+    signals: [fact('signal-same-transactions', 'CONCERN', 'The same list of bank transactions also appears in 1 application of someone else.')],
+    related: [],
+  },
+  analysis: {
+    summary: 'Money came in steadily, but the account was overdrawn on 4 days.',
+    findings: [{ text: 'Even the weakest month reached 79.5% of the average.', citations: ['cash-months'] }],
+    questions: [{ text: 'What happened on the days when the account was overdrawn?', citations: ['cash-balance'] }],
+  },
+  noAnalysis: null, createdAt: '',
+}
 
 const reading: Reading = {
   fields: [
@@ -60,6 +85,7 @@ function entry(id: string, days: number, status: Application['status'], details:
       reading: status === 'SUBMITTED' ? null : reading,
     }],
     eligibility: reached < 3 ? null : { eligible: true, failedRules: [], policyVersion: 'pilot-draft-1', checkedAt: ago(days / 2) },
+    checks: null,
     memo: null,
     proposal: reached < 4 ? null : { id: days, outcome: 'APPROVE', reason: 'Steady money in for six months, and the loan is small next to the turnover.', proposedBy: 'preview-ANALYST', proposedAt: ago(days / 3) },
     history: events.slice(0, reached).map((action, index) => ({
@@ -84,9 +110,9 @@ export function sampleStore(): Store {
       entry('a7', 5, 'DECISION_PROPOSED', { ...textiles, businessName: 'Nair Spices', businessType: 'SOLE_PROPRIETORSHIP', requestedAmount: '250000.00', tenorMonths: 6, purpose: 'Packing machine', annualTurnover: '2400000.00' }),
     ],
     agents: ['INTAKE', 'DOCUMENT', 'BUSINESS_VERIFICATION', 'CASH_FLOW', 'FRAUD_SIGNALS', 'POLICY', 'CREDIT_MEMO', 'COMPLIANCE_REVIEW', 'SERVICING', 'BORROWER_SUPPORT']
-      .map((agent) => ['DOCUMENT', 'POLICY', 'CREDIT_MEMO'].includes(agent)
+      .map((agent) => ['DOCUMENT', 'POLICY', 'CASH_FLOW', 'CREDIT_MEMO'].includes(agent)
         ? { agent, version: '4', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', blocked: 'This agent version has not passed its evaluation' }
-        : { agent, version: null, model: null, blocked: 'Not built yet' }),
+        : { agent, version: null, model: null, blocked: ['BUSINESS_VERIFICATION', 'FRAUD_SIGNALS'].includes(agent) ? 'Runs as fixed checks, without AI' : 'Not built yet' }),
   }
 }
 
@@ -215,6 +241,10 @@ function handle(store: Store, userId: string, address: string, { method = 'GET',
       found.eligibility = { eligible: true, failedRules: [], policyVersion: 'pilot-draft-1', checkedAt: now }
       return move('IN_REVIEW', 'REVIEW_STARTED')
     case 'GET eligibility-checks': return found.eligibility ?? refuse('Eligibility has not been checked yet')
+    case 'GET checks': return found.checks ?? refuse('The checks have not been run yet')
+    case 'POST checks':
+      found.checks = { ...sampleChecks, createdAt: now, findings: { ...sampleChecks.findings, related: ['a7'] } }
+      return found.checks
     case 'GET memo': return found.memo ?? refuse('No memo has been written yet')
     case 'POST memo': {
       const all = facts(application)

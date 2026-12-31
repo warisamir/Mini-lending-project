@@ -4,12 +4,18 @@ package com.waris.lending.loan.agent;
 public enum AgentId {
     INTAKE,
     DOCUMENT,
+    /** Runs as fixed checks without a model, see the check package. */
     BUSINESS_VERIFICATION,
     CASH_FLOW,
+    /** Runs as fixed checks without a model, see the check package. */
     FRAUD_SIGNALS,
     POLICY,
     CREDIT_MEMO,
     COMPLIANCE_REVIEW,
     SERVICING,
-    BORROWER_SUPPORT
+    BORROWER_SUPPORT;
+
+    boolean needsNoModel() {
+        return this == BUSINESS_VERIFICATION || this == FRAUD_SIGNALS;
+    }
 }

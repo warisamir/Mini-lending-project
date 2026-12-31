@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.util.HexFormat;
 
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -67,6 +68,24 @@ class DocumentCipher {
         byte[] sealed = new byte[buffer.remaining()];
         buffer.get(sealed);
         return run(Cipher.DECRYPT_MODE, iv, sealed, context);
+    }
+
+    /** The same for equal values, and useless for guessing them without the key. */
+    String fingerprint(String value) {
+        requireKey();
+        // Its own key, so that the encryption key has one use only.
+        byte[] own = hmac(key.getEncoded(), "document-fingerprint");
+        return HexFormat.of().formatHex(hmac(own, value));
+    }
+
+    private static byte[] hmac(byte[] key, String value) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            return mac.doFinal(value.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private byte[] run(int mode, byte[] iv, byte[] input, String context) {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
-import type { Application, AuditEvent, Eligibility, Loan, LoanDocument, Memo, MemoPoint, Outcome, Proposal, Reading, Verdict } from '../api/types'
+import { Link, useParams } from 'react-router-dom'
+import type { Application, AuditEvent, Checks, Eligibility, Fact, Loan, LoanDocument, Memo, MemoPoint, Outcome, Proposal, Reading, Verdict } from '../api/types'
 import { useSession } from '../auth/session'
 import { day, moment, plural, rupees, spoken, words } from '../lib/format'
 import { useLoad } from '../lib/useLoad'
@@ -10,6 +10,7 @@ interface CaseFile {
   application: Application
   documents: LoanDocument[]
   eligibility: Eligibility | null
+  checks: Checks | null
   memo: Memo | null
   proposal: Proposal | null
   history: AuditEvent[]
@@ -21,10 +22,10 @@ export function Case() {
   const { id = '' } = useParams()
   const { api } = useSession()
   const file = useLoad<CaseFile>(`case ${id}`, async () => {
-    const [application, documents, eligibility, memo, proposal, history, loan] = await Promise.all([
-      api.application(id), api.documents(id), api.eligibility(id), api.memo(id), api.proposal(id), api.history(id), api.loan(id),
+    const [application, documents, eligibility, checks, memo, proposal, history, loan] = await Promise.all([
+      api.application(id), api.documents(id), api.eligibility(id), api.checks(id), api.memo(id), api.proposal(id), api.history(id), api.loan(id),
     ])
-    return { application, documents, eligibility, memo, proposal, history, loan }
+    return { application, documents, eligibility, checks, memo, proposal, history, loan }
   })
   return (
     <Loading {...file}>
@@ -50,6 +51,7 @@ export function Case() {
               </Section>
               <Rules check={data.eligibility} />
               <Documents file={data} reload={file.reload} />
+              <ChecksSection file={data} reload={file.reload} />
               <MemoSection file={data} reload={file.reload} />
               <History events={data.history} />
             </div>
@@ -187,6 +189,63 @@ function ReadingTable({ reading }: { reading: Reading }) {
   )
 }
 
+function ChecksSection({ file, reload }: { file: CaseFile; reload: () => Promise<void> }) {
+  const { api, roles } = useSession()
+  const { busy, error, run } = useAction()
+  const { checks } = file
+  const canRun = file.application.status === 'IN_REVIEW' && roles.includes('ANALYST')
+  return (
+    <Section title="Business, cash flow and warning signs" aside={canRun && (
+      <Button look="quiet" busy={busy !== null} onClick={() => run('checks', async () => {
+        await api.runChecks(file.application.id)
+        await reload()
+      })}>{checks ? 'Check again' : 'Run the checks'}</Button>
+    )}>
+      <ErrorNote error={error} />
+      {!checks ? <p className="empty">Compares names and tax numbers, follows every bank transaction and looks for signs of a changed document.</p> : (
+        <>
+          <h3>Is it the same business?</h3>
+          <FactList facts={checks.findings.identity} />
+          <h3>Money in and out</h3>
+          {checks.findings.cashFlow.length === 0 ? <p className="empty">There is no readable bank statement.</p>
+            : <FactList facts={checks.findings.cashFlow} />}
+          {checks.analysis ? (
+            <div className="memo">
+              <p className="lead">{checks.analysis.summary}</p>
+              <div className="columns">
+                <Points title="What the figures show" points={checks.analysis.findings} />
+                <Points title="To ask" points={checks.analysis.questions} />
+              </div>
+              <small>Written by AI from the figures above. It does not decide anything.</small>
+            </div>
+          ) : checks.findings.cashFlow.length > 0 && <p className="note">No AI explanation. {checks.noAnalysis}.</p>}
+          <h3>Warning signs</h3>
+          <FactList facts={checks.findings.signals} />
+          {checks.findings.related.length > 0 && (
+            <div className="note bad">
+              Compare with
+              <ul>
+                {checks.findings.related.map((other) => (
+                  <li key={other}><Link to={`/app/desk/${other}`}>application {other.slice(0, 8)}</Link></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <small>Checked {moment(checks.createdAt)}. A warning sign can have an honest reason, so a person decides.</small>
+        </>
+      )}
+    </Section>
+  )
+}
+
+function FactList({ facts }: { facts: Fact[] }) {
+  return (
+    <ul className="fact-list">
+      {facts.map((fact) => <li key={fact.id} className={fact.kind.toLowerCase()}>{fact.text}</li>)}
+    </ul>
+  )
+}
+
 function MemoSection({ file, reload }: { file: CaseFile; reload: () => Promise<void> }) {
   const { api, roles } = useSession()
   const { busy, error, run } = useAction()
@@ -215,9 +274,7 @@ function MemoSection({ file, reload }: { file: CaseFile; reload: () => Promise<v
         </div>
       )}
       {memo && (
-        <ul className="fact-list">
-          {memo.facts.map((fact) => <li key={fact.id} id={`fact-${fact.id}`} className={fact.kind.toLowerCase()}>{fact.text}</li>)}
-        </ul>
+        <FactList facts={memo.facts} />
       )}
     </Section>
   )

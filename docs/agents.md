@@ -1,6 +1,6 @@
 # B2B Lending (India): Agent Definitions
 
-Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-9 are built. A2, A6 and A7 are not released yet. Extends [system-design.md](system-design.md).
+Status: **agreed as a pilot to launch in India, 2026-12-30**. Steps 1-11 are built. A2, A4, A6 and A7 are not released yet. Extends [system-design.md](system-design.md).
 
 ## 1. Scope
 
@@ -39,9 +39,9 @@ Until then the software never presents itself as a lender or offers a real loan.
 |---|---|---|---|---|---|
 | A1 | **Intake** | Applicant's answers | Structured application, list of missing items | Application checklist | Promise approval, rate or amount |
 | A2 | **Document** | Bank statement, GST return, registration papers | Extracted fields, each with its page and a quote that Java checks | None: Java hands it the text | Fill in an unreadable value |
-| A3 | **Business verification (KYB)** | A1 and A2 output | Match or mismatch per field (name, PAN, GSTIN, owners) | RustSearch name lookup, simulated registries | Mark verified on a fuzzy match alone |
-| A4 | **Cash-flow analyst** | Metrics already computed in Java | Plain-language findings and questions to ask | Metrics API | Calculate figures itself |
-| A5 | **Fraud signals** | Application, document fingerprints | Signals with evidence, for review | RustSearch, pgvector similarity | Reject an application |
+| A3 | **Business verification (KYB)** | A1 and A2 output | Match, mismatch or "a person must look" for name, PAN and GSTIN | None: plain code (D-041) | Mark verified on a fuzzy match alone |
+| A4 | **Cash-flow analyst** | Metrics already computed in Java | Plain-language findings and questions to ask | None: Java hands it the figures | Calculate figures itself |
+| A5 | **Fraud signals** | Application, document fingerprints | Signals with evidence, for review | None: plain code (D-041) | Reject an application |
 | A6 | **Policy** | A question or an application | Answer with cited clauses | RustSearch + pgvector over policy and RBI text | Answer without a citation |
 | A7 | **Credit memo** | Facts from Java: rule results, A2 output, comparisons (A3-A5 output once built) | Draft memo: strengths, risks, open questions | None | Change a rule result or approve |
 | A8 | **Compliance reviewer** | Key Fact Statement, messages, consent log | Pass or issue list, with clause | A6 | Waive a failed rule check |
@@ -182,7 +182,7 @@ Each step is finished only when its check passes.
 | 8 | Policy index and A6 | Built 2026-12-30: search finds the right clause for all 51 questions that have one. The final version still needs its full answer check (D-037) |
 | 9 | A2, then A7 | Built 2026-12-30: upload, checks and fallback tested. The current versions still need their check with the real model (D-038) |
 | 10 | A12 | Done 2026-12-31: finds each planted problem, among them an unapproved version, a missing citation and drift, and reports nothing for a healthy agent (D-039) |
-| 11 | A3, A4, A5 | Each passes its own test set |
+| 11 | A3, A4, A5 | Built 2026-12-31: A3 and A5 are plain code and pass their test sets. A4 still needs its check with the real model (D-041) |
 | 12 | A8, A9, A10 | Injection and cross-borrower access tests pass |
 | 13 | Ops console (screens built early, 2026-12-31, D-040) and Cloudflare demo | One scripted run, application to closure |
 | 14 | Launch hardening | Section 10 met, stage 1 gate signed off |

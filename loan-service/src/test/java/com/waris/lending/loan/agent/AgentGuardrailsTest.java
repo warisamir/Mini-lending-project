@@ -195,7 +195,7 @@ class AgentGuardrailsTest extends IntegrationTest {
 
     @Test
     void onlyTheAiOwnerCanReleaseThroughTheApi() {
-        String path = "/api/v1/agents/CASH_FLOW";
+        String path = "/api/v1/agents/INTAKE";
         String owner = IDENTITY.token("owner", "AI_OWNER");
         String analyst = IDENTITY.token("bilal", "ANALYST", "APPROVER");
         assertThat(get(analyst, "/api/v1/agents").status()).isEqualTo(403);
@@ -207,7 +207,7 @@ class AgentGuardrailsTest extends IntegrationTest {
         String approval = "{\"scorecardId\": %s}".formatted(card.<Integer>read("$.id"));
         assertThat(post(analyst, path + "/approvals", approval).status()).isEqualTo(403);
         assertThat(post(owner, path + "/approvals", approval).status()).isEqualTo(204);
-        assertThat(get(owner, "/api/v1/agents").<List<Object>>read("$[?(@.agent=='CASH_FLOW')].blocked"))
+        assertThat(get(owner, "/api/v1/agents").<List<Object>>read("$[?(@.agent=='INTAKE')].blocked"))
                 .containsOnlyNulls();
         assertThat(post(owner, "/api/v1/agents/SERVICING/evaluations", null).status()).isEqualTo(404);
     }

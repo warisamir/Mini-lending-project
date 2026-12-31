@@ -12,7 +12,7 @@ record SampleAgent(AgentId id, String version, String instructions)
         implements Agent<SampleAgent.Input, SampleAgent.Output> {
 
     SampleAgent(String version, String instructions) {
-        this(AgentId.CASH_FLOW, version, instructions);
+        this(AgentId.INTAKE, version, instructions);
     }
 
     enum Risk {

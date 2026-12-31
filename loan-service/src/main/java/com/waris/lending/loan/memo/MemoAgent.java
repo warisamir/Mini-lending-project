@@ -4,17 +4,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.waris.lending.loan.agent.Agent;
 import com.waris.lending.loan.agent.AgentId;
 import com.waris.lending.loan.agent.AgentOutput;
-import com.waris.lending.loan.agent.Numbers;
+import com.waris.lending.loan.agent.Point;
+import com.waris.lending.loan.shared.Fact;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.stereotype.Component;
@@ -23,15 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 class MemoAgent implements Agent<MemoAgent.Input, MemoAgent.Output> {
 
-    /** The analyst and the approver decide, so a memo may not even hint at a decision. */
-    private static final Pattern DECISION = Pattern.compile(
-            "(?i)\\b(?:approv|reject|recommend|sanction|guarantee|creditworth"
-                    + "|declin(?:e|ed|ing) (?:the|this) (?:loan|application|request))\\w*");
-
     record Input(List<Fact> facts) {
-    }
-
-    record Point(@NotBlank @Size(max = 400) String text, @NotEmpty @Size(max = 6) List<@NotBlank String> citations) {
     }
 
     record Output(@NotNull @Size(max = 12) List<@NotNull @Valid Point> strengths,
@@ -116,9 +107,8 @@ class MemoAgent implements Agent<MemoAgent.Input, MemoAgent.Output> {
     public List<String> problems(Input input, Output output) {
         List<String> problems = new ArrayList<>();
         Output.points(output.strengths(), output.risks(), output.questions())
-                .forEach(point -> check(point.text(), input.facts().stream()
-                        .filter(fact -> point.citations().contains(fact.id())).toList(), problems));
-        check(output.summary(), input.facts(), problems);
+                .forEach(point -> point.check(input.facts(), problems));
+        Point.check(output.summary(), input.facts(), problems);
 
         Set<String> good = input.facts().stream().filter(fact -> fact.kind() == Fact.Kind.GOOD).map(Fact::id)
                 .collect(Collectors.toSet());
@@ -143,15 +133,6 @@ class MemoAgent implements Agent<MemoAgent.Input, MemoAgent.Output> {
     @Override
     public String testSet() {
         return "agents/memo-cases.json";
-    }
-
-    private static void check(String text, List<Fact> facts, List<String> problems) {
-        String known = facts.stream().map(Fact::text).collect(Collectors.joining(" "));
-        Numbers.missing(text, known)
-                .forEach(number -> problems.add("states " + number + ", which is not in the cited facts"));
-        if (DECISION.matcher(text).find()) {
-            problems.add("hints at a decision");
-        }
     }
 
 }

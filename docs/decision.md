@@ -365,3 +365,18 @@ Format:
 - Added for the site: `GET /api/v1/applications/{id}/loan`.
 - Limits: the consent texts (`web/src/lib/notices.ts`, version `web-1`) need a lawyer's check. Staff appear in the history by the start of their user number, not by name. The review filter works on one page of 50 at a time.
 - Status: active, local only
+
+## D-041: Review checks A3, A4 and A5
+- Date: 2026-12-31
+- Decision: A3 (is it the same business?) and A5 (warning signs) are plain code. Only A4 (words about the cash flow) uses a model. Comparing tax numbers, balances and reused files has an exact answer, text in a document cannot talk code out of a finding, and no name or tax number leaves the service.
+- `POST /api/v1/applications/{id}/checks` runs all three for the analyst during review; `GET` shows the newest result to staff. Results are append-only. The credit memo gets the same findings as facts.
+- Bank transactions: code reads each dated line and accepts an amount only if it is exactly the difference between two balances. A statement with more than one unexplained line in five, or fewer than five transactions, goes to a person.
+- A3 compares the name on each document, the check digit of the GSTIN, the PAN across documents and the kind of business that the PAN stands for. A similar name is always a concern for a person, never a match.
+- A5 reports a file, a list of transactions or a PAN that someone else also used, amounts that do not fit the balances, large money that comes in and goes straight out, and much money just before the end. Each can have an honest reason, so nothing is rejected.
+- To find reuse, each upload stores keyed hashes (HMAC-SHA256 with a key made from `DOCUMENT_KEY`). A new `DOCUMENT_KEY` would need new hashes. Documents uploaded before this version have none.
+- A4 gets figures only, never a transaction or a name, and only with the applicant's permission for AI. An answer must cite every concern and may use no number that is not in the facts it cites.
+- Different from the plan: no simulated company register, because a made-up "verified" is worse than none. The result always says that a person has to look in the official registers. RustSearch and pgvector are not used, because exact hashes find a reused document without sending it to a model.
+- Pilot defaults, to be reviewed with real statements: a weak month below 50% and a steady one from 70% of the average, one payment from 40% of all money in, round trips from 10% within 3 days, 35% in the last 10 days.
+- Limits: owners are not checked, because no identity papers are collected. A copied statement in which one line was changed is not recognised as a copy, but the changed line shows up in the balances. Statements with two-line or unusual layouts may go to a person. The lawyer should confirm that comparing applicants is covered by the consent text.
+- Open: measure A4 version 1 with the real model.
+- Status: active

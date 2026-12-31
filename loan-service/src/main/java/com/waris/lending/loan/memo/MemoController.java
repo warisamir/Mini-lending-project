@@ -13,10 +13,12 @@ import com.waris.lending.loan.application.LoanApplication;
 import com.waris.lending.loan.application.LoanApplicationService;
 import com.waris.lending.loan.audit.AuditAction;
 import com.waris.lending.loan.audit.AuditLog;
+import com.waris.lending.loan.check.ReviewChecks;
 import com.waris.lending.loan.consent.ConsentLedger;
 import com.waris.lending.loan.consent.ConsentPurpose;
 import com.waris.lending.loan.document.DocumentService;
 import com.waris.lending.loan.policy.EligibilityService;
+import com.waris.lending.loan.shared.Fact;
 import com.waris.lending.platform.web.Actor;
 import com.waris.lending.platform.web.DomainException;
 import com.waris.lending.platform.web.Role;
@@ -54,6 +56,7 @@ class MemoController {
     private final ConsentLedger consents;
     private final EligibilityService eligibility;
     private final DocumentService documents;
+    private final ReviewChecks checks;
     private final MemoAgent agent;
     private final AgentRunner runner;
     private final MemoStore store;
@@ -70,7 +73,8 @@ class MemoController {
         consents.requireActive(applicationId, EnumSet.of(ConsentPurpose.AI_DOCUMENT_ANALYSIS));
         var check = eligibility.latest(applicationId)
                 .orElseThrow(() -> DomainException.conflict("Eligibility has not been checked yet"));
-        List<Fact> facts = FactFinder.find(application, check, documents.documents(applicationId));
+        List<Fact> facts = FactFinder.find(application, check, documents.documents(applicationId),
+                checks.run(application).all());
         var result = runner.run(agent, agent.prepare(new MemoAgent.Input(facts)), applicationId);
         if (result instanceof ManualReview<MemoAgent.Output> refused) {
             return new MemoView(Status.FACTS_ONLY, refused.reason(), null, facts, null);
