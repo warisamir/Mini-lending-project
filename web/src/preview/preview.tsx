@@ -27,7 +27,8 @@ export async function previewSignIn(): Promise<Session> {
 export function PreviewBar() {
   return (
     <div className="preview-bar">
-      <span>Preview with made-up data. Look as:</span>
+      <strong>Demo, not a real lender. All data is made up, so please enter no real details.</strong>
+      <span>Look as:</span>
       {PEOPLE.map((one) => (
         <button type="button" key={one.role} aria-pressed={one.role === person().role}
           onClick={() => { sessionStorage.setItem(WHO, one.role); window.location.assign('/app') }}>{one.name}</button>

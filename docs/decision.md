@@ -380,3 +380,9 @@ Format:
 - Limits: owners are not checked, because no identity papers are collected. A copied statement in which one line was changed is not recognised as a copy, but the changed line shows up in the balances. Statements with two-line or unusual layouts may go to a person. The lawyer should confirm that comparing applicants is covered by the consent text.
 - Open: measure A4 version 1 with the real model.
 - Status: active
+
+## D-042: Public demo on Vercel
+- Date: 2026-12-31
+- Decision: Vercel hosts only the website with made-up data (`npm run build-demo`, `web/vercel.json`). It has no login, no server and no real data; what a visitor types stays in their browser tab. Every page says that it is a demo and not a real lender, and search engines are told to leave it out.
+- Not there: the services, the databases, Kafka and Keycloak. They cannot run on Vercel and must stay on servers in India.
+- Status: active

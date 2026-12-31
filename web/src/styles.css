@@ -185,6 +185,7 @@ q { quotes: '“' '”'; }
 .findings { display: grid; gap: 1rem; }
 
 .preview-bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.1rem 0.4rem; padding: 0.3rem 0.8rem; background: var(--khadi); color: var(--night); font-size: 0.88rem; }
+.preview-bar strong { flex-basis: 100%; text-align: center; }
 .preview-bar button { padding: 0.25rem 0.6rem; background: none; border: 0; border-radius: 3px; cursor: pointer; }
 .preview-bar button[aria-pressed='true'] { background: var(--night); color: var(--khadi); }
 
